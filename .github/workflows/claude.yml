@@ -29,6 +29,10 @@ on:
         description: Run step-security/harden-runner in audit mode first.
         type: boolean
         default: true
+      debug:
+        description: Print Claude's full output in the job log (shows errors the action otherwise hides).
+        type: boolean
+        default: false
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         description: From `claude setup-token` (Claude subscription). Preferred.
@@ -94,6 +98,7 @@ jobs:
           github_token: ${{ github.token }}
           trigger_phrase: ${{ inputs.trigger_phrase }}
           claude_args: ${{ inputs.claude_args }}
+          show_full_output: ${{ inputs.debug }}
 
   review:
     name: Claude review
@@ -170,6 +175,7 @@ jobs:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ github.token }}
           track_progress: true
+          show_full_output: ${{ inputs.debug }}
           prompt: ${{ steps.prompt.outputs.text }}
           claude_args: >-
             ${{ inputs.claude_args }}

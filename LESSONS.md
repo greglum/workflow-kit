@@ -20,3 +20,22 @@ Each rollout adds what it taught and what changed in the kit as a result.
   it. Keep `./` with an inline zizmor ignore until actionlint supports `$/`.
 - **Prompt files live in each repo.** A reusable workflow checks out the caller's
   repo, not the kit, so the installer copies the Gemini and Claude prompts.
+
+## Pilot: quality-dashboard (2026-12-08)
+
+- **Name the repo from its remote, not its folder.** The first run used the
+  worktree folder name for the cron minute. The installer now reads `origin`.
+- **The kit's own lint must tolerate what it installs.** Scorecard's `cache-mode`
+  broke the actionlint job in the target repo. The security workflow now runs a
+  checksum-verified actionlint binary with the same `-ignore` the fixtures use.
+- **claude-code-action hides auth errors.** A bad token showed only "error after
+  2s" with no model usage. Testing the token locally in a clean `env -i` shell
+  showed "Not logged in". The reusable workflow now has a `debug` input.
+- **CodeQL flags tag-pinned reusable workflows.** `@v1` raised unpinned-tag
+  alerts. Stubs now pin the kit SHA with a `# vX.Y.Z` comment, and zizmor
+  requires hash pins everywhere.
+- **Skipped jobs are noise.** Every comment (bots included) produced skipped
+  checks for both AI jobs. Caller-level `if:` filters on the mention text cut
+  them to one skipped entry per job.
+- **Mentions only work after merge.** `issue_comment` runs the default branch's
+  workflow, so test with the label before merging and with mentions after.

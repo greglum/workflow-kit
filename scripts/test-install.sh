@@ -31,6 +31,8 @@ rust=$(fixture rust Cargo.toml src/main.rs)
 expect "$rust/.github/workflows/kit-checks.yml" '"rust"'
 expect "$rust/.github/dependabot.yml" 'package-ecosystem: cargo'
 expect "$rust/.github/workflows/scorecard.yml" "branches: \['main'\]"
+grep -Eq 'workflow-kit/.github/workflows/claude.yml@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+' "$rust/.github/workflows/kit-ai.yml" \
+  || fail "kit-ai.yml is not pinned to a SHA with a version comment"
 lint "$rust"
 
 node=$(fixture node package.json index.ts)

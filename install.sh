@@ -51,13 +51,31 @@ if [ ! -d "$SRC/templates" ]; then
 fi
 T="$SRC/templates"
 
+# Pin the stubs to a commit SHA, not a moving tag: CodeQL and zizmor flag tag
+# pins, and Dependabot bumps SHA pins that carry a version comment.
+KIT_URL=${KIT_URL:-https://github.com/greglum/workflow-kit}
+if printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+  PIN="$REF"
+else
+  TAGS=$(git ls-remote --tags "$KIT_URL" 2>/dev/null) || die "could not list tags at $KIT_URL"
+  peeled() { printf '%s\n' "$TAGS" | awk -v r="refs/tags/$1" '$2==r"^{}"{p=$1} $2==r{l=$1} END{print (p?p:l)}'; }
+  SHA=$(peeled "$REF")
+  [ -n "$SHA" ] || die "no tag $REF at $KIT_URL"
+  # Name the pin after the most specific semver tag on that commit (v1 -> v1.2.0).
+  VER=$(printf '%s\n' "$TAGS" | awk '{print $2}' | sed -n 's#^refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' \
+    | while read -r t; do [ "$(peeled "$t")" = "$SHA" ] && echo "$t"; done | sort -V | tail -1)
+  PIN="$SHA # ${VER:-$REF}"
+fi
+
 # Default branch: origin's HEAD, then the current branch, then main.
 BRANCH=$(git -C "$TARGET" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##' || true)
 [ -n "$BRANCH" ] || BRANCH=$(git -C "$TARGET" branch --show-current 2>/dev/null || true)
 [ -n "$BRANCH" ] || BRANCH=main
 
 # Spread scheduled runs across the hour so repos do not all start at once.
-NAME=$(basename "$(git -C "$TARGET" rev-parse --show-toplevel)")
+# Name from the origin remote, so a worktree folder name does not leak in.
+NAME=$(git -C "$TARGET" remote get-url origin 2>/dev/null | sed -e 's#\.git$##' -e 's#.*[/:]##' || true)
+[ -n "$NAME" ] || NAME=$(basename "$(git -C "$TARGET" rev-parse --show-toplevel)")
 CRON_MIN=$(( $(printf '%s' "$NAME" | cksum | cut -d' ' -f1) % 60 ))
 
 exists() { [ -n "$(git -C "$TARGET" ls-files -- "$1" 2>/dev/null)" ] || [ -e "$TARGET/$1" ]; }
@@ -106,7 +124,7 @@ put() { # put DEST CONTENT_FILE
 }
 render() { # render TEMPLATE -> temp file with placeholders filled
   out=$(mktemp)
-  sed -e "s#__KIT_REF__#$REF#g" -e "s#__DEFAULT_BRANCH__#$BRANCH#g" \
+  sed -e "s|__KIT_REF__|$PIN|g" -e "s#__DEFAULT_BRANCH__#$BRANCH#g" \
       -e "s#__CRON_MIN__#$CRON_MIN#g" -e "s#__CODEQL_LANGUAGES__#$LANGS#g" "$1" > "$out"
   if has "$WITHOUT" codeql; then
     sed -i.bak '/# >>> codeql/,/# <<< codeql/d' "$out"
@@ -117,7 +135,7 @@ render() { # render TEMPLATE -> temp file with placeholders filled
   echo "$out"
 }
 
-echo "workflow-kit $REF -> $TARGET (branch $BRANCH)"
+echo "workflow-kit $REF ($PIN) -> $TARGET (branch $BRANCH)"
 echo "  CodeQL languages: $LANGS$(has "$WITHOUT" codeql && echo ' (skipped)')"
 echo "  Dependabot ecosystems: $ECOS"
 
@@ -160,6 +178,7 @@ if [ "$DRY" = 0 ]; then
   {
     echo "# Written by greglum/workflow-kit install.sh. Rerun the installer to update."
     echo "ref=$REF"
+    echo "pin=$PIN"
     echo "branch=$BRANCH"
     echo "codeql=$LANGS"
     echo "ecosystems=$ECOS"

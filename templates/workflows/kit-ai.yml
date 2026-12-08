@@ -23,6 +23,11 @@ permissions: {}
 
 jobs:
   claude:
+    # Caller-level filter: unrelated comments (bots, CodeQL) skip as one entry.
+    if: >-
+      github.event_name == 'pull_request' ||
+      contains(format('{0} {1} {2} {3}', github.event.comment.body, github.event.review.body,
+        github.event.issue.body, github.event.issue.title), '@claude')
     uses: greglum/workflow-kit/.github/workflows/claude.yml@__KIT_REF__
     permissions:
       contents: write
@@ -37,6 +42,9 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
   gemini:
+    if: >-
+      github.event_name == 'pull_request' || github.event_name == 'issues' ||
+      startsWith(github.event.comment.body || github.event.review.body || '', '@gemini-cli')
     uses: greglum/workflow-kit/.github/workflows/gemini.yml@__KIT_REF__
     permissions:
       contents: read
