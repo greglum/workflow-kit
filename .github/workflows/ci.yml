@@ -1,0 +1,42 @@
+name: Kit CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: kit-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    name: Installer smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: shellcheck install.sh scripts/*.sh
+      - name: Install actionlint and zizmor
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP"
+          pipx install zizmor==1.33.1
+      - name: Run fixtures
+        env:
+          ACTIONLINT: ${{ runner.temp }}/actionlint
+        run: scripts/test-install.sh
+
+  security:
+    uses: ./.github/workflows/security.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/
+    permissions:
+      contents: read
+      security-events: write

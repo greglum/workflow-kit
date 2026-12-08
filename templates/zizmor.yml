@@ -1,0 +1,9 @@
+# Installed by greglum/workflow-kit. Third-party actions must be pinned to a
+# commit SHA; the kit's own reusable workflows may use a version tag (@v1) so
+# fixes reach every repository without a pin bump.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "greglum/workflow-kit/*": ref-pin
+        "*": hash-pin

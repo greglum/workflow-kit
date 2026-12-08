@@ -1,0 +1,21 @@
+# Installed by greglum/workflow-kit (optional module): keeps agent-facing files
+# under byte caps. Adjust the budgets for this repository.
+name: Context budget
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  budget:
+    uses: greglum/workflow-kit/.github/workflows/context-budget.yml@__KIT_REF__
+    permissions:
+      contents: read
+    with:
+      budgets: |
+        AGENTS.md 16384
+        CLAUDE.md 16384
+        GEMINI.md 16384
+        **/SKILL.md 20000

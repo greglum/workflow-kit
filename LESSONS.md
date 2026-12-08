@@ -1,0 +1,22 @@
+# Lessons learned
+
+Each rollout adds what it taught and what changed in the kit as a result.
+
+## Building the kit (2026-12-08)
+
+- **GitHub Models is gone.** It was retired on 2026-07-30. `actions/ai-inference`
+  now runs Copilot CLI and bills Copilot credits. The old free `models: read`
+  recipe fails quietly: `models.github.ai` answers HTTP 200 with the body `OK`.
+  The kit uses Claude (subscription token) and Gemini (free AI Studio key) instead.
+- **`pull_request_target` is blocked by default** in public repositories since
+  2026-12-02. The kit uses `pull_request` only and accepts that labels skip fork PRs.
+- **Scorecard cannot be a reusable workflow.** Its publishing rules forbid top-level
+  env and write permissions in the containing workflow, so it ships as a copied file.
+- **Scorecard's `cache-mode: none` is newer than actionlint 1.7.12**, which reports
+  `unexpected key "cache-mode"`. Lint with `-ignore 'unexpected key "cache-mode"'`.
+- **zizmor flags `issue_comment` as dangerous.** Mentions need it, so the stub
+  suppresses it inline and both jobs check who commented before acting.
+- **zizmor suggests the `$/` self-repository syntax**, but actionlint 1.7.12 rejects
+  it. Keep `./` with an inline zizmor ignore until actionlint supports `$/`.
+- **Prompt files live in each repo.** A reusable workflow checks out the caller's
+  repo, not the kit, so the installer copies the Gemini and Claude prompts.

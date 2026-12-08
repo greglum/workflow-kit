@@ -1,0 +1,108 @@
+name: Security
+
+# Reusable workflow: workflow lint (actionlint), workflow security audit
+# (zizmor, results in the Security tab), and a secret scan (gitleaks).
+on:
+  workflow_call:
+    inputs:
+      zizmor_persona:
+        description: zizmor persona (regular, pedantic, auditor).
+        type: string
+        default: regular
+      gitleaks_version:
+        description: gitleaks release to install.
+        type: string
+        default: "8.30.1"
+      gitleaks_sha256:
+        description: SHA-256 of gitleaks_<version>_linux_x64.tar.gz. Update together with gitleaks_version.
+        type: string
+        default: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+      harden:
+        description: Run step-security/harden-runner in audit mode first.
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        if: inputs.harden
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run actionlint
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Harden runner
+        if: inputs.harden
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          persona: ${{ inputs.zizmor_persona }}
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        if: inputs.harden
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        env:
+          VERSION: ${{ inputs.gitleaks_version }}
+          SHA256: ${{ inputs.gitleaks_sha256 }}
+        run: |
+          file="gitleaks_${VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$file" "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/${file}"
+          echo "${SHA256}  $RUNNER_TEMP/$file" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # On a PR, scan only its commits; otherwise scan the full history.
+          if [ "$EVENT" = "pull_request" ] && [ -n "$BASE" ]; then
+            "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="${BASE}..${HEAD}" .
+          else
+            "$RUNNER_TEMP/gitleaks" git --redact --no-banner .
+          fi

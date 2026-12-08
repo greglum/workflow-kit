@@ -1,0 +1,62 @@
+name: Context budget
+
+# Reusable workflow: fails when agent-facing files (AGENTS.md, CLAUDE.md,
+# SKILL.md, rules) grow past their byte caps. Modeled on t3code's
+# agent-context-budget check. A maintainer can accept growth with a label.
+on:
+  workflow_call:
+    inputs:
+      budgets:
+        description: |
+          One rule per line: `<glob> <max-bytes>`. Each matching file must be at or
+          under its cap. Example:
+            AGENTS.md 16384
+            skills/*/SKILL.md 20000
+        type: string
+        required: true
+      allow_label:
+        description: PR label that accepts over-budget files.
+        type: string
+        default: context-increase
+
+permissions: {}
+
+jobs:
+  budget:
+    name: Context budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check budgets
+        env:
+          BUDGETS: ${{ inputs.budgets }}
+          ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, inputs.allow_label) }}
+          LABEL: ${{ inputs.allow_label }}
+        run: |
+          shopt -s globstar nullglob
+          over=0 checked=0
+          while read -r glob cap; do
+            [ -n "$glob" ] || continue
+            case "$cap" in ''|*[!0-9]*) echo "::error::Bad budget line: '$glob $cap'"; exit 1 ;; esac
+            for f in $glob; do
+              [ -f "$f" ] || continue
+              size=$(wc -c < "$f" | tr -d ' ')
+              checked=$((checked + 1))
+              if [ "$size" -gt "$cap" ]; then
+                echo "::error file=$f::$f is $size bytes, over its $cap-byte budget."
+                over=$((over + 1))
+              fi
+            done
+          done <<< "$BUDGETS"
+          echo "Checked $checked files, $over over budget."
+          if [ "$over" -gt 0 ]; then
+            if [ "$ALLOWED" = "true" ]; then echo "Accepted by the $LABEL label."; exit 0; fi
+            echo "Cut the files above, or ask a maintainer to add the $LABEL label."
+            exit 1
+          fi

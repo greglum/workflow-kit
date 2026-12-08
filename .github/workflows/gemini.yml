@@ -1,0 +1,339 @@
+name: Gemini
+
+# Reusable workflow built on google-github-actions/run-gemini-cli. Adapted from
+# that repo's gemini-dispatch, pr-review, gemini-assistant and issue-triage
+# examples (Apache-2.0, see THIRD_PARTY_NOTICES.md).
+#
+# Commands, from a comment that starts with the mention:
+#   @gemini-cli /review [notes]   review the pull request
+#   @gemini-cli /triage           label the issue from existing labels
+#   @gemini-cli <request>         answer or plan; never pushes code
+# Only OWNER, MEMBER and COLLABORATOR comments are acted on. Automatic review
+# of new PRs and triage of new issues are opt-in inputs.
+on:
+  workflow_call:
+    inputs:
+      auto_review:
+        description: Review every new same-repo pull request.
+        type: boolean
+        default: false
+      auto_triage:
+        description: Triage every new issue. The issue text is untrusted, so this job gets no GitHub token.
+        type: boolean
+        default: false
+      gemini_model:
+        description: Model override. Empty uses the Gemini CLI default.
+        type: string
+        default: ""
+      gemini_cli_version:
+        description: Gemini CLI version to install.
+        type: string
+        default: latest
+      harden:
+        description: Run step-security/harden-runner in audit mode first.
+        type: boolean
+        default: true
+    secrets:
+      GEMINI_API_KEY:
+        description: Google AI Studio API key.
+        required: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  dispatch:
+    name: Gemini dispatch
+    if: >-
+      github.actor != 'dependabot[bot]' && (
+        (inputs.auto_review && github.event_name == 'pull_request' && github.event.action == 'opened' &&
+          github.event.pull_request.head.repo.full_name == github.repository) ||
+        (inputs.auto_triage && github.event_name == 'issues' && contains(fromJSON('["opened","reopened"]'), github.event.action)) ||
+        (github.event.sender.type == 'User' &&
+          startsWith(github.event.comment.body || github.event.review.body || '', '@gemini-cli') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association || github.event.review.author_association))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    outputs:
+      command: ${{ steps.cmd.outputs.command }}
+      context: ${{ steps.cmd.outputs.context }}
+      enabled: ${{ steps.cmd.outputs.enabled }}
+    steps:
+      - name: Extract command
+        id: cmd
+        env:
+          EVENT: ${{ github.event_name }}.${{ github.event.action }}
+          REQUEST: ${{ github.event.comment.body || github.event.review.body }}
+          KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::Set GEMINI_API_KEY to enable Gemini. Skipping."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          command=fallthrough context=""
+          case "$EVENT" in
+            pull_request.opened) command=review ;;
+            issues.opened|issues.reopened) command=triage ;;
+            *)
+              case "$REQUEST" in
+                "@gemini-cli /review"*) command=review; context="${REQUEST#@gemini-cli /review}" ;;
+                "@gemini-cli /triage"*) command=triage ;;
+                "@gemini-cli"*) command=invoke; context="${REQUEST#@gemini-cli}" ;;
+              esac ;;
+          esac
+          echo "command=$command" >> "$GITHUB_OUTPUT"
+          { echo "context<<KIT_EOF"; echo "$context"; echo "KIT_EOF"; } >> "$GITHUB_OUTPUT"
+      - name: Acknowledge
+        if: steps.cmd.outputs.enabled == 'true' && steps.cmd.outputs.command != 'fallthrough' && github.event_name != 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMAND: ${{ steps.cmd.outputs.command }}
+        run: gh issue comment "$NUMBER" --repo "$REPO" --body "Gemini is working on \`$COMMAND\`. [Run log]($RUN_URL)"
+
+  review:
+    name: Gemini review
+    needs: dispatch
+    if: needs.dispatch.outputs.enabled == 'true' && needs.dispatch.outputs.command == 'review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: gemini-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Harden runner
+        if: inputs.harden
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare context
+        env:
+          REPOSITORY: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          CONTEXT: ${{ needs.dispatch.outputs.context }}
+        run: |
+          mkdir -p .gemini
+          jq -n --arg repo "$REPOSITORY" --arg pr "$PR" --arg context "$CONTEXT" \
+            '{repository: $repo, pull_request_number: $pr, additional_context: $context}' > .gemini/context.json
+      - name: Run Gemini review
+        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: ${{ inputs.gemini_model }}
+          gemini_cli_version: ${{ inputs.gemini_cli_version }}
+          workflow_name: gemini-review
+          github_pr_number: ${{ github.event.pull_request.number || github.event.issue.number }}
+          settings: |-
+            {
+              "model": { "maxSessionTurns": 25 },
+              "context": { "fileName": ["GEMINI.md", "AGENTS.md"] },
+              "mcpServers": {
+                "github": {
+                  "command": "docker",
+                  "args": ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server:v0.27.0"],
+                  "includeTools": ["add_comment_to_pending_review", "pull_request_read", "pull_request_review_write"],
+                  "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}" }
+                }
+              },
+              "tools": { "core": [] }
+            }
+          extensions: |
+            ["https://github.com/gemini-cli-extensions/code-review"]
+          prompt: /pr-code-review
+
+  invoke:
+    name: Gemini assistant
+    needs: dispatch
+    if: needs.dispatch.outputs.enabled == 'true' && needs.dispatch.outputs.command == 'invoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: gemini-invoke-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Harden runner
+        if: inputs.harden
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check prompt files
+        run: |
+          [ -f .gemini/commands/gemini-invoke.toml ] || {
+            echo "::error file=.gemini/commands/gemini-invoke.toml::Missing. Re-run the workflow-kit installer to add the Gemini command files."
+            exit 1
+          }
+      - name: Prepare context
+        env:
+          TITLE: ${{ github.event.pull_request.title || github.event.issue.title }}
+          DESCRIPTION: ${{ github.event.pull_request.body || github.event.issue.body }}
+          EVENT: ${{ github.event_name }}
+          IS_PR: ${{ !!(github.event.pull_request || github.event.issue.pull_request) }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          REPOSITORY: ${{ github.repository }}
+          CONTEXT: ${{ needs.dispatch.outputs.context }}
+        run: |
+          jq -n --arg title "$TITLE" --arg description "$DESCRIPTION" --arg event "$EVENT" \
+            --arg is_pr "$IS_PR" --arg number "$NUMBER" --arg repo "$REPOSITORY" --arg context "$CONTEXT" \
+            '{title: $title, description: $description, event_name: $event, is_pull_request: $is_pr,
+              issue_or_pr_number: $number, repository: $repo, additional_context: $context}' > .gemini/context.json
+      - name: Run Gemini
+        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: ${{ inputs.gemini_model }}
+          gemini_cli_version: ${{ inputs.gemini_cli_version }}
+          workflow_name: gemini-invoke
+          github_pr_number: ${{ github.event.pull_request.number }}
+          github_issue_number: ${{ github.event.issue.number }}
+          settings: |-
+            {
+              "model": { "maxSessionTurns": 25 },
+              "context": { "fileName": ["GEMINI.md", "AGENTS.md"] },
+              "mcpServers": {
+                "github": {
+                  "command": "docker",
+                  "args": ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server:v0.27.0"],
+                  "includeTools": ["add_issue_comment", "issue_read", "list_issues", "search_issues", "pull_request_read",
+                    "list_pull_requests", "search_pull_requests", "get_commit", "get_file_contents", "list_commits", "search_code"],
+                  "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}" }
+                }
+              },
+              "tools": { "core": [] }
+            }
+          prompt: /gemini-invoke
+
+  triage:
+    name: Gemini triage
+    needs: dispatch
+    if: needs.dispatch.outputs.enabled == 'true' && needs.dispatch.outputs.command == 'triage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      available_labels: ${{ steps.labels.outputs.available_labels }}
+      selected_labels: ${{ steps.gemini.outputs.summary }}
+    steps:
+      - name: Harden runner
+        if: inputs.harden
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check prompt files
+        run: |
+          [ -f .gemini/commands/gemini-triage.toml ] || {
+            echo "::error file=.gemini/commands/gemini-triage.toml::Missing. Re-run the workflow-kit installer to add the Gemini command files."
+            exit 1
+          }
+      - name: List labels
+        id: labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          labels=$(gh label list --repo "$REPO" --limit 200 --json name --jq '[.[].name] | sort | join(",")')
+          [ -n "$labels" ] || { echo "::error::The repository has no labels to choose from."; exit 1; }
+          echo "available_labels=$labels" >> "$GITHUB_OUTPUT"
+      - name: Prepare context
+        env:
+          LABELS: ${{ steps.labels.outputs.available_labels }}
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          mkdir -p .gemini
+          jq -n --arg labels "$LABELS" --arg title "$TITLE" --arg body "$BODY" \
+            '{available_labels: $labels, issue_title: $title, issue_body: $body}' > .gemini/context.json
+      - name: Run Gemini triage
+        id: gemini
+        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
+          GITHUB_TOKEN: "" # No token: this step reads untrusted issue text.
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: ${{ inputs.gemini_model }}
+          gemini_cli_version: ${{ inputs.gemini_cli_version }}
+          workflow_name: gemini-triage
+          github_issue_number: ${{ github.event.issue.number }}
+          settings: |-
+            { "model": { "maxSessionTurns": 25 }, "tools": { "core": [] } }
+          prompt: /gemini-triage
+
+  label:
+    name: Apply triage labels
+    needs: triage
+    if: needs.triage.outputs.selected_labels != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Apply labels
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          AVAILABLE: ${{ needs.triage.outputs.available_labels }}
+          SELECTED: ${{ needs.triage.outputs.selected_labels }}
+          NUMBER: ${{ github.event.issue.number }}
+        with:
+          script: |
+            // Keep only labels that already exist, in case the model was steered by the issue text.
+            const available = new Set(process.env.AVAILABLE.split(',').map((l) => l.trim()));
+            const selected = process.env.SELECTED.split(',').map((l) => l.trim()).filter((l) => available.has(l));
+            if (selected.length === 0) return core.info('No valid labels selected.');
+            await github.rest.issues.addLabels({ ...context.repo, issue_number: Number(process.env.NUMBER), labels: selected });
+            core.info(`Added labels: ${selected.join(', ')}`);
+
+  fallthrough:
+    name: Report failure
+    needs: [dispatch, review, invoke, triage]
+    if: always() && !cancelled() && needs.dispatch.outputs.enabled == 'true' && github.event_name != 'issues' && (failure() || needs.dispatch.outputs.command == 'fallthrough')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh issue comment "$NUMBER" --repo "$REPO" --body "Gemini could not handle that request. Try \`@gemini-cli /review\`, \`@gemini-cli /triage\`, or \`@gemini-cli <question>\`. [Run log]($RUN_URL)"

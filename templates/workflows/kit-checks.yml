@@ -1,0 +1,40 @@
+# Installed by greglum/workflow-kit: workflow lint, workflow audit, secret scan,
+# CodeQL, PR size labels and stale sweeps. Edit the `with:` values to tune.
+name: Kit checks
+
+on:
+  pull_request:
+  push:
+    branches: [__DEFAULT_BRANCH__]
+  schedule:
+    - cron: "__CRON_MIN__ 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: kit-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    uses: greglum/workflow-kit/.github/workflows/security.yml@__KIT_REF__
+    permissions:
+      contents: read
+      security-events: write
+
+  # >>> codeql
+  codeql:
+    uses: greglum/workflow-kit/.github/workflows/codeql.yml@__KIT_REF__
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      languages: '__CODEQL_LANGUAGES__'
+  # <<< codeql
+
+  hygiene:
+    uses: greglum/workflow-kit/.github/workflows/hygiene.yml@__KIT_REF__
+    permissions:
+      issues: write
+      pull-requests: write

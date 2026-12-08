@@ -1,0 +1,59 @@
+name: CodeQL
+
+# Reusable workflow: CodeQL code scanning, free on public repositories.
+# Languages that need a build (swift, java with build-mode manual) should keep
+# their own CodeQL workflow; this one runs build-mode none or autobuild.
+on:
+  workflow_call:
+    inputs:
+      languages:
+        description: JSON array of CodeQL languages, e.g. ["actions","python"].
+        type: string
+        default: '["actions"]'
+      build_mode:
+        description: CodeQL build mode for every language (none or autobuild).
+        type: string
+        default: none
+      queries:
+        description: Query suite (security-extended or security-and-quality).
+        type: string
+        default: security-extended
+      harden:
+        description: Run step-security/harden-runner in audit mode first.
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(inputs.languages) }}
+    steps:
+      - name: Harden runner
+        if: inputs.harden
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'actions' && 'none' || inputs.build_mode }}
+          queries: ${{ inputs.queries }}
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: /language:${{ matrix.language }}

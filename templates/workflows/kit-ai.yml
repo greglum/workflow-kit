@@ -1,0 +1,49 @@
+# Installed by greglum/workflow-kit. Edit the `with:` values to tune; rerun the
+# installer with --force to refresh. Secrets are set per repository:
+#   CLAUDE_CODE_OAUTH_TOKEN (claude setup-token) or ANTHROPIC_API_KEY
+#   GEMINI_API_KEY (Google AI Studio)
+# A job whose secret is missing skips with a notice instead of failing.
+name: AI assistants
+
+on:
+  # Mentions need comment triggers. Both jobs act only for trusted authors:
+  # claude-code-action checks write access; Gemini requires OWNER/MEMBER/COLLABORATOR.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  issues:
+    types: [opened]
+  pull_request:
+    types: [opened, ready_for_review, labeled]
+
+permissions: {}
+
+jobs:
+  claude:
+    uses: greglum/workflow-kit/.github/workflows/claude.yml@__KIT_REF__
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+      id-token: write
+    with:
+      auto_review: false # true reviews every new PR; the claude-review label works either way
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  gemini:
+    uses: greglum/workflow-kit/.github/workflows/gemini.yml@__KIT_REF__
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    with:
+      auto_review: false
+      auto_triage: false
+    secrets:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
