@@ -78,3 +78,7 @@ Each rollout adds what it taught and what changed in the kit as a result.
   GitHub tools loaded, so the kit now loads four and puts the README and file
   list in the prompt context. When the answer is empty, the action's `summary`
   output is the CLI's raw JSON; the reply step parses it and never posts JSON.
+- **Review the same way.** `/review` through the code-review extension also
+  passed while posting nothing. The kit now puts the PR diff (capped at 60 KB)
+  in the prompt, gives the model only `get_file_contents`, and posts its text
+  as one PR comment. This also drops an unvetted third-party extension.

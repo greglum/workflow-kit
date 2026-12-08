@@ -124,16 +124,29 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check prompt files
+        run: |
+          [ -f .gemini/commands/kit-review.toml ] || {
+            echo "::error file=.gemini/commands/kit-review.toml::Missing. Re-run the workflow-kit installer to add the Gemini command files."
+            exit 1
+          }
       - name: Prepare context
         env:
+          GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number || github.event.issue.number }}
           CONTEXT: ${{ needs.dispatch.outputs.context }}
         run: |
           mkdir -p .gemini
+          gh pr view "$PR" --repo "$REPOSITORY" --json title,body > "$RUNNER_TEMP/pr.json"
+          # Cap the diff so a huge PR still fits the free tier's request size.
+          gh pr diff "$PR" --repo "$REPOSITORY" | head -c 60000 > "$RUNNER_TEMP/pr.diff"
           jq -n --arg repo "$REPOSITORY" --arg pr "$PR" --arg context "$CONTEXT" \
-            '{repository: $repo, pull_request_number: $pr, additional_context: $context}' > .gemini/context.json
+            --slurpfile meta "$RUNNER_TEMP/pr.json" --rawfile diff "$RUNNER_TEMP/pr.diff" \
+            '{repository: $repo, pull_request_number: $pr, title: $meta[0].title, body: $meta[0].body,
+              additional_context: $context, diff: $diff}' > .gemini/context.json
       - name: Run Gemini review
+        id: gemini
         uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
         env:
           GEMINI_CLI_TRUST_WORKSPACE: "true"
@@ -146,21 +159,37 @@ jobs:
           github_pr_number: ${{ github.event.pull_request.number || github.event.issue.number }}
           settings: |-
             {
-              "model": { "maxSessionTurns": 25 },
+              "model": { "maxSessionTurns": 15 },
               "context": { "fileName": ["GEMINI.md", "AGENTS.md"] },
               "mcpServers": {
                 "github": {
                   "command": "docker",
                   "args": ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server:v0.27.0"],
-                  "includeTools": ["add_comment_to_pending_review", "pull_request_read", "pull_request_review_write"],
+                  "includeTools": ["get_file_contents"],
                   "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}" }
                 }
               },
               "tools": { "core": [] }
             }
-          extensions: |
-            ["https://github.com/gemini-cli-extensions/code-review"]
-          prompt: /pr-code-review
+          prompt: /kit-review
+      - name: Post review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESPONSE: ${{ steps.gemini.outputs.summary }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MODEL: ${{ inputs.gemini_model }}
+        run: |
+          if jq -e 'type == "object"' >/dev/null 2>&1 <<<"$RESPONSE"; then
+            RESPONSE=$(jq -r '.response // ""' <<<"$RESPONSE")
+          fi
+          if [ -z "${RESPONSE//[[:space:]]/}" ]; then
+            echo "::error::Gemini returned no review text (free-tier models sometimes fail tool calls; try again)."
+            exit 1
+          fi
+          printf '### Gemini review\n\n%s\n\n<sub>Gemini (%s) via workflow-kit. [Run log](%s)</sub>\n' "$RESPONSE" "$MODEL" "$RUN_URL" > "$RUNNER_TEMP/reply.md"
+          gh pr comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/reply.md"
 
   invoke:
     name: Gemini assistant

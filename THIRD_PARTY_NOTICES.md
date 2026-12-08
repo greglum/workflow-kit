@@ -1,6 +1,6 @@
 # Third-party notices
 
-`.github/workflows/gemini.yml` and `templates/gemini/commands/*.toml` are adapted
+`.github/workflows/gemini.yml` and `templates/gemini/commands/kit-triage.toml` are adapted
 from the examples in [google-github-actions/run-gemini-cli](https://github.com/google-github-actions/run-gemini-cli)
 (`examples/workflows/`, release v0.1.22), Copyright Google LLC, licensed under the
 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). Changes: the
