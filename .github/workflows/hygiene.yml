@@ -60,16 +60,23 @@ jobs:
             const changed = files.filter((f) => !ignored.some((re) => re.test(f.filename)))
               .reduce((n, f) => n + f.additions + f.deletions, 0);
             const label = sizes.find(([, max]) => changed <= max)[0];
-            for (const [name] of sizes) {
-              try { await github.rest.issues.getLabel({ ...context.repo, name }); }
-              catch { await github.rest.issues.createLabel({ ...context.repo, name, color: colors[name] }); }
+            // A size label is a convenience: GitHub API hiccups warn instead of failing the PR.
+            try {
+              try { await github.rest.issues.getLabel({ ...context.repo, name: label }); }
+              catch (e) {
+                if (e.status !== 404) throw e;
+                try { await github.rest.issues.createLabel({ ...context.repo, name: label, color: colors[label] }); }
+                catch (e2) { if (e2.status !== 422) throw e2; } // 422: created concurrently
+              }
+              const current = context.payload.pull_request.labels.map((l) => l.name);
+              for (const name of current.filter((n) => n.startsWith('size:') && n !== label)) {
+                await github.rest.issues.removeLabel({ ...context.repo, issue_number: pr, name });
+              }
+              if (!current.includes(label)) await github.rest.issues.addLabels({ ...context.repo, issue_number: pr, labels: [label] });
+              core.info(`${changed} changed lines -> ${label}`);
+            } catch (e) {
+              core.warning(`Could not apply ${label} (${changed} changed lines): ${e.status || ''} ${e.message}`);
             }
-            const current = context.payload.pull_request.labels.map((l) => l.name);
-            for (const name of current.filter((n) => n.startsWith('size:') && n !== label)) {
-              await github.rest.issues.removeLabel({ ...context.repo, issue_number: pr, name });
-            }
-            if (!current.includes(label)) await github.rest.issues.addLabels({ ...context.repo, issue_number: pr, labels: [label] });
-            core.info(`${changed} changed lines -> ${label}`);
 
   stale:
     name: Stale issues and PRs

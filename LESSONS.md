@@ -82,3 +82,20 @@ Each rollout adds what it taught and what changed in the kit as a result.
   passed while posting nothing. The kit now puts the PR diff (capped at 60 KB)
   in the prompt, gives the model only `get_file_contents`, and posts its text
   as one PR comment. This also drops an unvetted third-party extension.
+
+## Rollout: kuro-speak, kuro-keep, design-lint, vibe_setup_claude, skills (2026-12-08)
+
+- **Existing workflows meet zizmor on day one.** kuro-keep's release workflow
+  expanded `github.actor` and the token inside a `run:` script (template
+  injection); the kit PR moved both to step env. A digest-pinned service image
+  read from a job output was a false positive, suppressed inline with the reason.
+- **GitHub can 500 on label creation.** The size-label job failed a PR on one
+  API hiccup. It now creates only the label it applies, treats 422 as "already
+  created", and warns instead of failing on any other error.
+- **Trim the kit for solo docs repos.** skills got `--with context-budget
+  --without ai --without coderabbit`; the installer's closing message now
+  matches the modules chosen. Scan full history with gitleaks before the first
+  push to main, since the kit's push runs scan everything.
+- **Check the default branch first.** skills defaulted to a stale feature
+  branch; the installer and Scorecard follow the default, so it was switched to
+  `main` before installing.

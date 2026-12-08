@@ -185,14 +185,14 @@ if [ "$DRY" = 0 ]; then
   } > "$TARGET/.github/workflow-kit.env"
 fi
 
-cat <<EOF
-
-Next steps for $NAME:
-  1. Secret (the AI job skips quietly until it exists). Use a key from a
-     Google Cloud project with no billing account, so it stays on the free tier:
-       gh secret set GEMINI_API_KEY   # value from: https://aistudio.google.com/apikey
-  2. CodeRabbit (free for public repos): install https://github.com/apps/coderabbitai
-  3. Commit the files above on a branch and open a PR. After merge, try
-     "@gemini-cli /review" on a PR or "@gemini-cli <question>" on an issue.
-EOF
+echo
+echo "Next steps for $NAME:"
+if ! has "$WITHOUT" ai; then
+  echo "  - Secret (the AI job skips quietly until it exists). Use a key from a Google"
+  echo "    Cloud project with no billing account, so it stays on the free tier:"
+  echo "      gh secret set GEMINI_API_KEY   # value from: https://aistudio.google.com/apikey"
+fi
+has "$WITHOUT" coderabbit || echo "  - CodeRabbit (free for public repos): install https://github.com/apps/coderabbitai"
+echo "  - Commit the files above on a branch and open a PR."
+has "$WITHOUT" ai || echo "    After merge, try \"@gemini-cli /review\" on a PR or \"@gemini-cli <question>\" on an issue."
 [ "$CHANGED" = 1 ] || echo "(no files changed)"
