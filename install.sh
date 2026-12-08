@@ -141,8 +141,8 @@ echo "  Dependabot ecosystems: $ECOS"
 
 if ! has "$WITHOUT" ai; then
   put .github/workflows/kit-ai.yml "$(render "$T/workflows/kit-ai.yml")"
-  put .gemini/commands/gemini-invoke.toml "$T/gemini/commands/gemini-invoke.toml"
-  put .gemini/commands/gemini-triage.toml "$T/gemini/commands/gemini-triage.toml"
+  put .gemini/commands/kit-invoke.toml "$T/gemini/commands/kit-invoke.toml"
+  put .gemini/commands/kit-triage.toml "$T/gemini/commands/kit-triage.toml"
 fi
 has "$WITHOUT" checks || put .github/workflows/kit-checks.yml "$(render "$T/workflows/kit-checks.yml")"
 if ! has "$WITHOUT" scorecard; then

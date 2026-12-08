@@ -187,8 +187,8 @@ jobs:
           persist-credentials: false
       - name: Check prompt files
         run: |
-          [ -f .gemini/commands/gemini-invoke.toml ] || {
-            echo "::error file=.gemini/commands/gemini-invoke.toml::Missing. Re-run the workflow-kit installer to add the Gemini command files."
+          [ -f .gemini/commands/kit-invoke.toml ] || {
+            echo "::error file=.gemini/commands/kit-invoke.toml::Missing. Re-run the workflow-kit installer to add the Gemini command files."
             exit 1
           }
       - name: Prepare context
@@ -232,7 +232,7 @@ jobs:
               },
               "tools": { "core": [] }
             }
-          prompt: /gemini-invoke
+          prompt: /kit-invoke
 
   triage:
     name: Gemini triage
@@ -258,8 +258,8 @@ jobs:
           persist-credentials: false
       - name: Check prompt files
         run: |
-          [ -f .gemini/commands/gemini-triage.toml ] || {
-            echo "::error file=.gemini/commands/gemini-triage.toml::Missing. Re-run the workflow-kit installer to add the Gemini command files."
+          [ -f .gemini/commands/kit-triage.toml ] || {
+            echo "::error file=.gemini/commands/kit-triage.toml::Missing. Re-run the workflow-kit installer to add the Gemini command files."
             exit 1
           }
       - name: List labels
@@ -294,7 +294,7 @@ jobs:
           github_issue_number: ${{ github.event.issue.number }}
           settings: |-
             { "model": { "maxSessionTurns": 25 }, "tools": { "core": [] } }
-          prompt: /gemini-triage
+          prompt: /kit-triage
 
   label:
     name: Apply triage labels

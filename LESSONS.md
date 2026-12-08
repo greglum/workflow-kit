@@ -49,3 +49,8 @@ Each rollout adds what it taught and what changed in the kit as a result.
   cannot be charged.
 - **Pin a free-tier model.** Left empty, the Gemini CLI picks its own default,
   which may be paid-only. The kit defaults to `gemini-3.8-flash`.
+- **run-gemini-cli overwrites same-named commands.** The action copies its own
+  `gemini-*.toml` files into `.gemini/commands/` at runtime. Upstream's versions
+  read context with `!{echo $VAR}`, which the kit's no-shell policy blocks, so the
+  first live mention failed. The kit's commands are now `kit-invoke.toml` and
+  `kit-triage.toml`, which the action leaves alone.
