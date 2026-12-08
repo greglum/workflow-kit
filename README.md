@@ -37,8 +37,9 @@ Repositories that already run CodeQL or Scorecard keep their own workflow.
 Then:
 
 1. `gh secret set GEMINI_API_KEY` with a key from a Google Cloud project that
-   has no billing account linked. Such a key stays on the free tier and can
-   never be charged.
+   has no billing account linked. Such a key stays on the free tier and cannot
+   be charged. On AI Studio's API keys page the project's tier must read Free;
+   a `402` error in a run log means the key is billed and should be replaced.
 2. Install the [CodeRabbit app](https://github.com/apps/coderabbitai) (free for public repos).
 3. Commit on a branch and open a PR. After merge, try `@gemini-cli` in a comment.
 

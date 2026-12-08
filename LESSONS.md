@@ -54,3 +54,9 @@ Each rollout adds what it taught and what changed in the kit as a result.
   read context with `!{echo $VAR}`, which the kit's no-shell policy blocks, so the
   first live mention failed. The kit's commands are now `kit-invoke.toml` and
   `kit-triage.toml`, which the action leaves alone.
+- **Check the key's tier before you set it.** The first key came from a project
+  on a Prepay billing account. Gemini answered `402 Your prepayment credits are
+  depleted`, so nothing was spent, but a top-up would have made the kit bill.
+  Use a key from a project with no billing account; AI Studio's API keys page
+  shows the project's tier, and it must say Free. A 402 in the run log means
+  the key is a paid one.
