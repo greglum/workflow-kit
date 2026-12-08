@@ -206,6 +206,7 @@ jobs:
             '{title: $title, description: $description, event_name: $event, is_pull_request: $is_pr,
               issue_or_pr_number: $number, repository: $repo, additional_context: $context}' > .gemini/context.json
       - name: Run Gemini
+        id: gemini
         uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
         env:
           GEMINI_CLI_TRUST_WORKSPACE: "true"
@@ -225,7 +226,7 @@ jobs:
                 "github": {
                   "command": "docker",
                   "args": ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server:v0.27.0"],
-                  "includeTools": ["add_issue_comment", "issue_read", "list_issues", "search_issues", "pull_request_read",
+                  "includeTools": ["issue_read", "list_issues", "search_issues", "pull_request_read",
                     "list_pull_requests", "search_pull_requests", "get_commit", "get_file_contents", "list_commits", "search_code"],
                   "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}" }
                 }
@@ -233,6 +234,23 @@ jobs:
               "tools": { "core": [] }
             }
           prompt: /kit-invoke
+      # The model only writes text; this step posts it, so every request gets a
+      # visible reply and the model needs no comment-writing tool.
+      - name: Post reply
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESPONSE: ${{ steps.gemini.outputs.summary }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MODEL: ${{ inputs.gemini_model }}
+        run: |
+          if [ -z "${RESPONSE//[[:space:]]/}" ]; then
+            echo "::error::Gemini returned no reply text."
+            exit 1
+          fi
+          printf '%s\n\n<sub>Gemini (%s) via workflow-kit. [Run log](%s)</sub>\n' "$RESPONSE" "$MODEL" "$RUN_URL" > "$RUNNER_TEMP/reply.md"
+          gh issue comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/reply.md"
 
   triage:
     name: Gemini triage

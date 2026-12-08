@@ -67,3 +67,8 @@ Each rollout adds what it taught and what changed in the kit as a result.
 - **Billing is per Cloud project, not per Google account.** A Google AI Pro or
   Ultra subscription does not bill API keys. A key from a new AI Studio project
   that shows "Free tier" works even on a subscribed account.
+- **Have the workflow post the reply, not the model.** Upstream's invoke prompt
+  plans and waits for an `/approve` flow the kit does not have. With Flash-Lite
+  the run passed but posted nothing. The kit prompt now asks for a direct
+  answer, the model gets only read tools, and a workflow step posts its final
+  text, so every request gets a visible reply.
