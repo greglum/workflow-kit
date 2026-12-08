@@ -99,3 +99,9 @@ Each rollout adds what it taught and what changed in the kit as a result.
 - **Check the default branch first.** skills defaulted to a stale feature
   branch; the installer and Scorecard follow the default, so it was switched to
   `main` before installing.
+- **`pipefail` plus `head` breaks on large repos and diffs.** `git ls-files | head -300`
+  and `gh pr diff | head -c 60000` closed the pipe early, causing SIGPIPE (exit 141).
+  Write PR diffs to disk before `head -c` and drain `git ls-files` with `sed -n`.
+- **Dependabot cooldown applies to every ecosystem.** `zizmor` checks
+  `dependabot-cooldown` (`default-days: 7`) on npm, cargo, pip, and other ecosystems,
+  not just `github-actions`, so the installer now writes it for all of them.

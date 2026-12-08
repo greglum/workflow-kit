@@ -80,7 +80,7 @@ CRON_MIN=$(( $(printf '%s' "$NAME" | cksum | cut -d' ' -f1) % 60 ))
 
 exists() { [ -n "$(git -C "$TARGET" ls-files -- "$1" 2>/dev/null)" ] || [ -e "$TARGET/$1" ]; }
 any() { # any GLOB...: true if a tracked file matches
-  [ -n "$(git -C "$TARGET" ls-files -- "$@" 2>/dev/null | head -1)" ]
+  [ -n "$(git -C "$TARGET" ls-files -- "$@" 2>/dev/null | sed -n '1p')" ]
 }
 
 # Languages for CodeQL (build-mode none) and Dependabot ecosystems.
@@ -168,7 +168,8 @@ if ! has "$WITHOUT" dependabot; then
       echo "    groups:"
       echo "      $eco:"
       echo "        patterns: [\"*\"]"
-      [ "$eco" = github-actions ] && echo "    cooldown:" && echo "      default-days: 7"
+      echo "    cooldown:"
+      echo "      default-days: 7"
     done
   } > "$dep"
   put .github/dependabot.yml "$dep"

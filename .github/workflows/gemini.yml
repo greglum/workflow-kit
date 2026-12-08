@@ -140,7 +140,8 @@ jobs:
           mkdir -p .gemini
           gh pr view "$PR" --repo "$REPOSITORY" --json title,body > "$RUNNER_TEMP/pr.json"
           # Cap the diff so a huge PR still fits the free tier's request size.
-          gh pr diff "$PR" --repo "$REPOSITORY" | head -c 60000 > "$RUNNER_TEMP/pr.diff"
+          gh pr diff "$PR" --repo "$REPOSITORY" > "$RUNNER_TEMP/full.diff"
+          head -c 60000 "$RUNNER_TEMP/full.diff" > "$RUNNER_TEMP/pr.diff"
           jq -n --arg repo "$REPOSITORY" --arg pr "$PR" --arg context "$CONTEXT" \
             --slurpfile meta "$RUNNER_TEMP/pr.json" --rawfile diff "$RUNNER_TEMP/pr.diff" \
             '{repository: $repo, pull_request_number: $pr, title: $meta[0].title, body: $meta[0].body,
@@ -231,9 +232,9 @@ jobs:
           CONTEXT: ${{ needs.dispatch.outputs.context }}
         run: |
           # Include the README and file list so simple questions need no tool calls.
-          readme=$(git ls-files | grep -iE '^readme(\.[a-z]+)?$' | head -1 || true)
+          readme=$(git ls-files | grep -iE '^readme(\.[a-z]+)?$' | sed -n '1p' || true)
           readme_text=$([ -n "$readme" ] && head -c 8000 "$readme" || true)
-          files=$(git ls-files | head -300)
+          files=$(git ls-files | sed -n '1,300p')
           jq -n --arg title "$TITLE" --arg description "$DESCRIPTION" --arg event "$EVENT" \
             --arg is_pr "$IS_PR" --arg number "$NUMBER" --arg repo "$REPOSITORY" --arg context "$CONTEXT" \
             --arg readme "$readme_text" --arg files "$files" \

@@ -21,7 +21,7 @@ fixture() { # fixture NAME FILE...
 
 lint() { # lint DIR: actionlint the kit's stubs (scorecard's cache-mode is newer than actionlint 1.7.12)
   "$ACTIONLINT" -ignore 'unexpected key "cache-mode"' "$1"/.github/workflows/*.yml
-  zizmor --offline --config "$1/.github/zizmor.yml" "$1/.github/workflows" >/dev/null
+  zizmor --offline --config "$1/.github/zizmor.yml" "$1"/.github/workflows "$1/.github/dependabot.yml" >/dev/null
 }
 
 expect() { grep -q -- "$2" "$1" || fail "$1 lacks: $2"; }
@@ -39,6 +39,7 @@ node=$(fixture node package.json index.ts)
 "$ROOT/install.sh" --with context-budget "$node" >/dev/null
 expect "$node/.github/workflows/kit-checks.yml" '"javascript-typescript"'
 expect "$node/.github/dependabot.yml" 'package-ecosystem: npm'
+[ "$(grep -c 'default-days: 7' "$node/.github/dependabot.yml")" -ge 2 ] || fail "node dependabot.yml lacks cooldown on all ecosystems"
 [ -f "$node/.github/workflows/kit-context-budget.yml" ] || fail "context-budget not installed"
 lint "$node"
 
