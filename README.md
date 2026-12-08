@@ -1,10 +1,11 @@
 # workflow-kit
 
-Reusable GitHub Actions for public repositories: AI assistants (Claude and
-Gemini), workflow and secret scanning, CodeQL, OpenSSF Scorecard, Dependabot,
-CodeRabbit config, PR size labels and stale sweeps. Standard GitHub-hosted
-runners are free on public repositories, so all of it costs nothing to run
-except the AI calls, which use your own subscription or free key.
+Reusable GitHub Actions for public repositories: a Gemini assistant, workflow
+and secret scanning, CodeQL, OpenSSF Scorecard, Dependabot, CodeRabbit config,
+PR size labels and stale sweeps. Everything is free: standard GitHub-hosted
+runners cost nothing on public repositories, CodeRabbit is free for open
+source, and Gemini runs on a free-tier AI Studio key. The kit uses no paid
+service and no subscription quota.
 
 Each repository gets a few short stub workflows that call the reusable
 workflows here, pinned to a kit commit SHA with a version comment
@@ -35,51 +36,52 @@ Repositories that already run CodeQL or Scorecard keep their own workflow.
 
 Then:
 
-1. `gh secret set CLAUDE_CODE_OAUTH_TOKEN` (value from `claude setup-token`) and
-   `gh secret set GEMINI_API_KEY` (from [Google AI Studio](https://aistudio.google.com/apikey)).
-   Personal accounts have no account-wide secrets, so set them per repository.
-2. Install [CodeRabbit](https://github.com/apps/coderabbitai) on the repository.
-3. `gh label create claude-review --color 7057ff`.
-4. Commit on a branch, open a PR, and try `@claude` and `@gemini-cli` in a comment.
+1. `gh secret set GEMINI_API_KEY` with a key from a Google Cloud project that
+   has no billing account linked. Such a key stays on the free tier and can
+   never be charged.
+2. Install the [CodeRabbit app](https://github.com/apps/coderabbitai) (free for public repos).
+3. Commit on a branch and open a PR. After merge, try `@gemini-cli` in a comment.
 
 ## What gets installed
 
 | File | Calls | Does |
 | --- | --- | --- |
-| `.github/workflows/kit-ai.yml` | `claude.yml`, `gemini.yml` | `@claude` and `@gemini-cli` on issues and PRs; optional automatic review and triage |
+| `.github/workflows/kit-ai.yml` | `gemini.yml` | `@gemini-cli` on issues and PRs; optional automatic review and triage |
 | `.github/workflows/kit-checks.yml` | `security.yml`, `codeql.yml`, `hygiene.yml` | actionlint, zizmor, gitleaks, CodeQL, PR size labels, weekly stale sweep |
 | `.github/workflows/scorecard.yml` | copied, not called | OpenSSF Scorecard; its publishing rules forbid calling it as a reusable workflow |
 | `.github/workflows/kit-context-budget.yml` | `context-budget.yml` | Optional: byte caps for `AGENTS.md`, `CLAUDE.md`, `SKILL.md` |
 | `.github/dependabot.yml` | | Weekly grouped updates for actions and each detected ecosystem |
 | `.github/zizmor.yml` | | Requires SHA pins for every action and reusable workflow |
 | `.coderabbit.yaml` | | Quiet review profile that follows the repo's `AGENTS.md` |
-| `.github/prompts/claude-review.md` | | Instructions for Claude PR reviews; edit per repo |
 | `.gemini/commands/*.toml` | | Gemini assistant and triage prompts; edit per repo |
 | `.github/workflow-kit.env` | | Records the kit ref and detected settings |
 
-## AI assistants
+## AI assistant
 
-| Trigger | Claude | Gemini |
-| --- | --- | --- |
-| Comment mention | `@claude <request>`; can push a branch when asked | `@gemini-cli <request>` answers or plans; never pushes |
-| PR review | label `claude-review`, or `auto_review: true` | `@gemini-cli /review`, or `auto_review: true` |
-| Issue triage | | `@gemini-cli /triage`, or `auto_triage: true` |
-| Who can trigger | users with write access (checked by the action) | OWNER, MEMBER, COLLABORATOR comments |
+| Trigger | Gemini |
+| --- | --- |
+| Comment mention | `@gemini-cli <request>` answers or plans; never pushes |
+| PR review | `@gemini-cli /review`, or `auto_review: true` |
+| Issue triage | `@gemini-cli /triage`, or `auto_triage: true` |
+| Who can trigger | OWNER, MEMBER, COLLABORATOR comments |
 
-Both skip with a notice when their secret is missing, skip Dependabot PRs
-(which get no secrets), and act only on same-repo PRs for automatic review.
-Gemini triage reads untrusted issue text, so its model step gets no GitHub
-token, and a separate job applies only labels that already exist.
+The job skips with a notice when `GEMINI_API_KEY` is missing, skips Dependabot
+PRs (which get no secrets), and reviews only same-repo PRs automatically.
+Triage reads untrusted issue text, so its model step gets no GitHub token, and
+a separate job applies only labels that already exist.
 
-Set `debug: true` under the `claude` job's `with:` to print Claude's full
-output in the log. Without it the action hides auth and model errors.
+The default model, `gemini-3.8-flash`, is on the API free tier. Free-tier
+prompts may be used by Google to improve its products, which is acceptable for
+public code. Paid-only models fail on a free key rather than bill.
 
-Comment triggers run the workflow file on the default branch, so `@claude`
-and `@gemini-cli` mentions only work after the stub is merged. Before that,
-test Claude with the `claude-review` label on the PR.
+Comment triggers run the workflow file on the default branch, so mentions only
+work after the stub is merged.
 
-Automatic review is off by default so three reviewers (CodeRabbit, Claude,
-Gemini) do not all comment on every PR. Turn on the one you want in `kit-ai.yml`.
+Automatic review is off by default so CodeRabbit and Gemini do not both comment
+on every PR. Turn it on in `kit-ai.yml` if you want Gemini instead.
+
+Claude is left out on purpose: `claude-code-action` needs either a subscription
+token, which spends Pro/Max usage limits, or a billed API key.
 
 ## Security choices
 

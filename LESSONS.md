@@ -39,3 +39,13 @@ Each rollout adds what it taught and what changed in the kit as a result.
   them to one skipped entry per job.
 - **Mentions only work after merge.** `issue_comment` runs the default branch's
   workflow, so test with the label before merging and with mentions after.
+
+## Free only (2026-12-08)
+
+- **Claude was removed from the kit.** `claude-code-action` runs on a `claude
+  setup-token` token, which spends Pro/Max usage limits, or on a billed API key.
+  Neither is free, and the kit's rule is no paid services and no subscription
+  quota. Gemini stays because a key from a project with no billing account
+  cannot be charged.
+- **Pin a free-tier model.** Left empty, the Gemini CLI picks its own default,
+  which may be paid-only. The kit defaults to `gemini-3.8-flash`.

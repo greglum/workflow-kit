@@ -141,7 +141,6 @@ echo "  Dependabot ecosystems: $ECOS"
 
 if ! has "$WITHOUT" ai; then
   put .github/workflows/kit-ai.yml "$(render "$T/workflows/kit-ai.yml")"
-  put .github/prompts/claude-review.md "$T/prompts/claude-review.md"
   put .gemini/commands/gemini-invoke.toml "$T/gemini/commands/gemini-invoke.toml"
   put .gemini/commands/gemini-triage.toml "$T/gemini/commands/gemini-triage.toml"
 fi
@@ -188,12 +187,11 @@ fi
 cat <<EOF
 
 Next steps for $NAME:
-  1. Secrets (each AI job skips quietly until its secret exists):
-       gh secret set CLAUDE_CODE_OAUTH_TOKEN   # value from: claude setup-token
-       gh secret set GEMINI_API_KEY            # value from: https://aistudio.google.com/apikey
-  2. CodeRabbit: install https://github.com/apps/coderabbitai on this repository.
-  3. Label for on-demand Claude review:
-       gh label create claude-review --color 7057ff --description "Ask Claude to review this PR"
-  4. Commit the files above on a branch and open a PR. Try "@claude" and "@gemini-cli" in a comment.
+  1. Secret (the AI job skips quietly until it exists). Use a key from a
+     Google Cloud project with no billing account, so it stays on the free tier:
+       gh secret set GEMINI_API_KEY   # value from: https://aistudio.google.com/apikey
+  2. CodeRabbit (free for public repos): install https://github.com/apps/coderabbitai
+  3. Commit the files above on a branch and open a PR. After merge, try
+     "@gemini-cli /review" on a PR or "@gemini-cli <question>" on an issue.
 EOF
 [ "$CHANGED" = 1 ] || echo "(no files changed)"

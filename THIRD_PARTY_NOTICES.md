@@ -12,5 +12,4 @@ Vertex AI options were removed.
 [ossf/scorecard-action](https://github.com/ossf/scorecard-action) (Apache License 2.0),
 with the push branch filled in by the installer.
 
-`.github/workflows/claude.yml` follows the examples in
-[anthropics/claude-code-action](https://github.com/anthropics/claude-code-action) (MIT).
+

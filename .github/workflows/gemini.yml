@@ -22,9 +22,9 @@ on:
         type: boolean
         default: false
       gemini_model:
-        description: Model override. Empty uses the Gemini CLI default.
+        description: Gemini model. The default is on the API free tier; paid-only models fail on a free key.
         type: string
-        default: ""
+        default: gemini-3.8-flash
       gemini_cli_version:
         description: Gemini CLI version to install.
         type: string
