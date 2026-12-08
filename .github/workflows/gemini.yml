@@ -201,10 +201,16 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           CONTEXT: ${{ needs.dispatch.outputs.context }}
         run: |
+          # Include the README and file list so simple questions need no tool calls.
+          readme=$(git ls-files | grep -iE '^readme(\.[a-z]+)?$' | head -1 || true)
+          readme_text=$([ -n "$readme" ] && head -c 8000 "$readme" || true)
+          files=$(git ls-files | head -300)
           jq -n --arg title "$TITLE" --arg description "$DESCRIPTION" --arg event "$EVENT" \
             --arg is_pr "$IS_PR" --arg number "$NUMBER" --arg repo "$REPOSITORY" --arg context "$CONTEXT" \
+            --arg readme "$readme_text" --arg files "$files" \
             '{title: $title, description: $description, event_name: $event, is_pull_request: $is_pr,
-              issue_or_pr_number: $number, repository: $repo, additional_context: $context}' > .gemini/context.json
+              issue_or_pr_number: $number, repository: $repo, additional_context: $context,
+              readme_excerpt: $readme, tracked_files: $files}' > .gemini/context.json
       - name: Run Gemini
         id: gemini
         uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
@@ -226,8 +232,7 @@ jobs:
                 "github": {
                   "command": "docker",
                   "args": ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server:v0.27.0"],
-                  "includeTools": ["issue_read", "list_issues", "search_issues", "pull_request_read",
-                    "list_pull_requests", "search_pull_requests", "get_commit", "get_file_contents", "list_commits", "search_code"],
+                  "includeTools": ["issue_read", "pull_request_read", "get_file_contents", "search_code"],
                   "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}" }
                 }
               },
@@ -245,8 +250,12 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           MODEL: ${{ inputs.gemini_model }}
         run: |
+          # On an empty answer the action's summary is the CLI's raw JSON; never post that.
+          if jq -e 'type == "object"' >/dev/null 2>&1 <<<"$RESPONSE"; then
+            RESPONSE=$(jq -r '.response // ""' <<<"$RESPONSE")
+          fi
           if [ -z "${RESPONSE//[[:space:]]/}" ]; then
-            echo "::error::Gemini returned no reply text."
+            echo "::error::Gemini returned no reply text (free-tier models sometimes fail tool calls; try again)."
             exit 1
           fi
           printf '%s\n\n<sub>Gemini (%s) via workflow-kit. [Run log](%s)</sub>\n' "$RESPONSE" "$MODEL" "$RUN_URL" > "$RUNNER_TEMP/reply.md"

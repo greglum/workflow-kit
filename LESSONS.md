@@ -72,3 +72,9 @@ Each rollout adds what it taught and what changed in the kit as a result.
   the run passed but posted nothing. The kit prompt now asks for a direct
   answer, the model gets only read tools, and a workflow step posts its final
   text, so every request gets a visible reply.
+- **Free-tier Flash models get 503s under load; Flash-Lite stays up.** On test
+  day every free Flash model returned "high demand" while Flash-Lite and Gemma 4
+  answered. Flash-Lite still produced a `MALFORMED_FUNCTION_CALL` with eleven
+  GitHub tools loaded, so the kit now loads four and puts the README and file
+  list in the prompt context. When the answer is empty, the action's `summary`
+  output is the CLI's raw JSON; the reply step parses it and never posts JSON.
