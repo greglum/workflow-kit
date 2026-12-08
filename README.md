@@ -71,7 +71,7 @@ PRs (which get no secrets), and reviews only same-repo PRs automatically.
 Triage reads untrusted issue text, so its model step gets no GitHub token, and
 a separate job applies only labels that already exist.
 
-The default model, `gemini-3.8-flash`, is on the API free tier. Free-tier
+The default model, `gemini-3.5-flash-lite`, is on the API free tier and has the largest free daily quota of the capable models (about 500 requests a day; check aistudio.google.com/rate-limit). Free-tier
 prompts may be used by Google to improve its products, which is acceptable for
 public code. Paid-only models fail on a free key rather than bill.
 

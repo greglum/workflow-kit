@@ -24,7 +24,7 @@ on:
       gemini_model:
         description: Gemini model. The default is on the API free tier; paid-only models fail on a free key.
         type: string
-        default: gemini-3.8-flash
+        default: gemini-3.5-flash-lite
       gemini_cli_version:
         description: Gemini CLI version to install.
         type: string

@@ -60,3 +60,10 @@ Each rollout adds what it taught and what changed in the kit as a result.
   Use a key from a project with no billing account; AI Studio's API keys page
   shows the project's tier, and it must say Free. A 402 in the run log means
   the key is a paid one.
+- **Free daily quotas are small for Flash.** Reported free limits (2026-12-01)
+  were about 20 requests a day for Gemini 3.8 Flash and about 500 for 3.5
+  Flash-Lite. One agentic reply takes several model calls, so the kit defaults
+  to `gemini-3.5-flash-lite`. 3.8 Flash also returned 503 (high demand) on test.
+- **Billing is per Cloud project, not per Google account.** A Google AI Pro or
+  Ultra subscription does not bill API keys. A key from a new AI Studio project
+  that shows "Free tier" works even on a subscribed account.
