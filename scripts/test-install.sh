@@ -33,6 +33,9 @@ expect "$rust/.github/dependabot.yml" 'package-ecosystem: cargo'
 expect "$rust/.github/workflows/scorecard.yml" "branches: \['main'\]"
 grep -Eq 'workflow-kit/.github/workflows/gemini.yml@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+' "$rust/.github/workflows/kit-ai.yml" \
   || fail "kit-ai.yml is not pinned to a SHA with a version comment"
+expect "$rust/.github/workflows/kit-ai.yml" 'auto_review: true'
+expect "$rust/.github/workflows/kit-ai.yml" 'ready_for_review'
+expect "$rust/.coderabbit.yaml" 'enabled: false'
 lint "$rust"
 
 node=$(fixture node package.json index.ts)

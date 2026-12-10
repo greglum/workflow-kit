@@ -105,3 +105,18 @@ Each rollout adds what it taught and what changed in the kit as a result.
 - **Dependabot cooldown applies to every ecosystem.** `zizmor` checks
   `dependabot-cooldown` (`default-days: 7`) on npm, cargo, pip, and other ecosystems,
   not just `github-actions`, so the installer now writes it for all of them.
+
+## Review defaults after CodeRabbit check (2026-12-10)
+
+- **Scope CodeRabbit to selected public repos.** Giving the GitHub App access to
+  All repositories exposed private repos to a 14-day Advanced trial (plus
+  auto-running CodeRabbit Verify), after which private repos drop to summaries
+  and public repos under 10 stars can lose automatic reviews.
+- **Gemini auto-reviews non-draft PRs; CodeRabbit runs on demand.** `kit-ai.yml`
+  now enables `auto_review: true` for `opened` and `ready_for_review` non-draft
+  same-repo PRs, while `gemini.yml` skips acknowledge and failure comment spam
+  on automatic PR runs. `.coderabbit.yaml` sets `auto_review.enabled: false` so
+  both bots do not comment on every PR; use `@coderabbitai review` on larger PRs.
+- **Keep custom `dependabot.yml` files intact.** Repos with multi-directory or
+  custom schedules (such as `kuro-keep`) should re-install with
+  `--force --without dependabot`.

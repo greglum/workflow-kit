@@ -193,7 +193,7 @@ if ! has "$WITHOUT" ai; then
   echo "    Cloud project with no billing account, so it stays on the free tier:"
   echo "      gh secret set GEMINI_API_KEY   # value from: https://aistudio.google.com/apikey"
 fi
-has "$WITHOUT" coderabbit || echo "  - CodeRabbit (free for public repos): install https://github.com/apps/coderabbitai"
+has "$WITHOUT" coderabbit || echo "  - CodeRabbit (optional, free for public repos): install https://github.com/apps/coderabbitai on selected public repos only, then comment \"@coderabbitai review\" on larger PRs"
 echo "  - Commit the files above on a branch and open a PR."
-has "$WITHOUT" ai || echo "    After merge, try \"@gemini-cli /review\" on a PR or \"@gemini-cli <question>\" on an issue."
+has "$WITHOUT" ai || echo "    After merge, non-draft PRs are auto-reviewed by Gemini; \"@gemini-cli /review\" and \"@gemini-cli <question>\" also work."
 [ "$CHANGED" = 1 ] || echo "(no files changed)"

@@ -14,7 +14,7 @@ on:
   workflow_call:
     inputs:
       auto_review:
-        description: Review every new same-repo pull request.
+        description: Review every new non-draft same-repo pull request.
         type: boolean
         default: false
       auto_triage:
@@ -49,7 +49,9 @@ jobs:
     name: Gemini dispatch
     if: >-
       github.actor != 'dependabot[bot]' && (
-        (inputs.auto_review && github.event_name == 'pull_request' && github.event.action == 'opened' &&
+        (inputs.auto_review && github.event_name == 'pull_request' &&
+          contains(fromJSON('["opened","ready_for_review"]'), github.event.action) &&
+          !github.event.pull_request.draft &&
           github.event.pull_request.head.repo.full_name == github.repository) ||
         (inputs.auto_triage && github.event_name == 'issues' && contains(fromJSON('["opened","reopened"]'), github.event.action)) ||
         (github.event.sender.type == 'User' &&
@@ -80,7 +82,7 @@ jobs:
           echo "enabled=true" >> "$GITHUB_OUTPUT"
           command=fallthrough context=""
           case "$EVENT" in
-            pull_request.opened) command=review ;;
+            pull_request.opened|pull_request.ready_for_review) command=review ;;
             issues.opened|issues.reopened) command=triage ;;
             *)
               case "$REQUEST" in
@@ -92,7 +94,7 @@ jobs:
           echo "command=$command" >> "$GITHUB_OUTPUT"
           { echo "context<<KIT_EOF"; echo "$context"; echo "KIT_EOF"; } >> "$GITHUB_OUTPUT"
       - name: Acknowledge
-        if: steps.cmd.outputs.enabled == 'true' && steps.cmd.outputs.command != 'fallthrough' && github.event_name != 'issues'
+        if: steps.cmd.outputs.enabled == 'true' && steps.cmd.outputs.command != 'fallthrough' && github.event_name != 'issues' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
@@ -380,7 +382,7 @@ jobs:
   fallthrough:
     name: Report failure
     needs: [dispatch, review, invoke, triage]
-    if: always() && !cancelled() && needs.dispatch.outputs.enabled == 'true' && github.event_name != 'issues' && (failure() || needs.dispatch.outputs.command == 'fallthrough')
+    if: always() && !cancelled() && needs.dispatch.outputs.enabled == 'true' && github.event_name != 'issues' && github.event_name != 'pull_request' && (failure() || needs.dispatch.outputs.command == 'fallthrough')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

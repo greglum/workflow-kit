@@ -40,20 +40,20 @@ Then:
    has no billing account linked. Such a key stays on the free tier and cannot
    be charged. On AI Studio's API keys page the project's tier must read Free;
    a `402` error in a run log means the key is billed and should be replaced.
-2. Install the [CodeRabbit app](https://github.com/apps/coderabbitai) (free for public repos).
-3. Commit on a branch and open a PR. After merge, try `@gemini-cli` in a comment.
+2. Optional: install the [CodeRabbit app](https://github.com/apps/coderabbitai) on **selected public repositories only** (never All repositories or private repos; private repos only get a 14-day trial then drop to summaries, and CodeRabbit Verify is controlled in the CodeRabbit web app).
+3. Commit on a branch and open a PR. After merge, new non-draft PRs are auto-reviewed by Gemini, and `@gemini-cli` works in comments.
 
 ## What gets installed
 
 | File | Calls | Does |
 | --- | --- | --- |
-| `.github/workflows/kit-ai.yml` | `gemini.yml` | `@gemini-cli` on issues and PRs; optional automatic review and triage |
+| `.github/workflows/kit-ai.yml` | `gemini.yml` | Automatic review on new non-draft PRs; `@gemini-cli` on issues and PRs; optional triage |
 | `.github/workflows/kit-checks.yml` | `security.yml`, `codeql.yml`, `hygiene.yml` | actionlint, zizmor, gitleaks, CodeQL, PR size labels, weekly stale sweep |
 | `.github/workflows/scorecard.yml` | copied, not called | OpenSSF Scorecard; its publishing rules forbid calling it as a reusable workflow |
 | `.github/workflows/kit-context-budget.yml` | `context-budget.yml` | Optional: byte caps for `AGENTS.md`, `CLAUDE.md`, `SKILL.md` |
 | `.github/dependabot.yml` | | Weekly grouped updates for actions and each detected ecosystem |
 | `.github/zizmor.yml` | | Requires SHA pins for every action and reusable workflow |
-| `.coderabbit.yaml` | | Quiet review profile that follows the repo's `AGENTS.md` |
+| `.coderabbit.yaml` | | Manual-only review profile (`@coderabbitai review`) that follows the repo's `AGENTS.md` |
 | `.gemini/commands/*.toml` | | Gemini assistant and triage prompts; edit per repo |
 | `.github/workflow-kit.env` | | Records the kit ref and detected settings |
 
@@ -62,7 +62,7 @@ Then:
 | Trigger | Gemini |
 | --- | --- |
 | Comment mention | `@gemini-cli <request>` answers or plans; never pushes |
-| PR review | `@gemini-cli /review`, or `auto_review: true` |
+| PR review | Automatic on new non-draft same-repo PRs (`auto_review: true`), or `@gemini-cli /review` |
 | Issue triage | `@gemini-cli /triage`, or `auto_triage: true` |
 | Who can trigger | OWNER, MEMBER, COLLABORATOR comments |
 
@@ -78,8 +78,7 @@ public code. Paid-only models fail on a free key rather than bill.
 Comment triggers run the workflow file on the default branch, so mentions only
 work after the stub is merged.
 
-Automatic review is off by default so CodeRabbit and Gemini do not both comment
-on every PR. Turn it on in `kit-ai.yml` if you want Gemini instead.
+Gemini automatic review is enabled by default for non-draft same-repo PRs (`auto_review: true` on `opened` and `ready_for_review`), while CodeRabbit `auto_review` is disabled so the two do not double-comment and repos with under 10 stars are unaffected after trial. Comment `@coderabbitai review` on larger PRs for an on-demand second pass, and scope the CodeRabbit GitHub App to selected public repositories only.
 
 Claude is left out on purpose: `claude-code-action` needs either a subscription
 token, which spends Pro/Max usage limits, or a billed API key.
