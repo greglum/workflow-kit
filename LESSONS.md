@@ -121,7 +121,7 @@ Each rollout adds what it taught and what changed in the kit as a result.
   custom schedules (such as `kuro-keep`) should re-install with
   `--force --without dependabot`.
 
-## Private repository rollout: pmdb-team-handoff (2026-12-10)
+## Private repository rollout (2026-12-10)
 
 - **zizmor needs a non-SARIF mode on private repos.** Code scanning is off on a
   private repository without paid Code Security, so the SARIF upload fails every
