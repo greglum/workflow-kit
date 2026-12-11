@@ -88,6 +88,8 @@ token, which spends Pro/Max usage limits, or a billed API key.
 - Every third-party action is pinned to a full commit SHA; zizmor enforces it.
 - No `pull_request_target`. GitHub blocks it by default in public repos since
   2026-12-02. Size labels therefore apply to same-repo branches only.
+- On a private repository without code scanning, pass `advanced_security: false` to
+  `security.yml`; zizmor then reports through annotations instead of a SARIF upload.
 - Every job declares least-privilege `permissions`, checkouts drop credentials,
   and `harden-runner` audits network egress (`harden: false` turns it off).
 

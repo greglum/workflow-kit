@@ -120,3 +120,15 @@ Each rollout adds what it taught and what changed in the kit as a result.
 - **Keep custom `dependabot.yml` files intact.** Repos with multi-directory or
   custom schedules (such as `kuro-keep`) should re-install with
   `--force --without dependabot`.
+
+## Private repository rollout: pmdb-team-handoff (2026-12-10)
+
+- **zizmor needs a non-SARIF mode on private repos.** Code scanning is off on a
+  private repository without paid Code Security, so the SARIF upload fails every
+  run. `security.yml` now takes `advanced_security: false`, which switches
+  zizmor to annotations and a failing job.
+- **Install only what pays on a private repo.** Skip `ai` (private code would go
+  to a free-tier key that may train on it), `codeql` and `scorecard` (need code
+  scanning or a public repo), `coderabbit`, `dependabot` when the repo already
+  has its graph updates, and the `hygiene` job (size labels and stale sweeps are
+  noise on a one-maintainer repo).
