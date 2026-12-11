@@ -90,6 +90,8 @@ token, which spends Pro/Max usage limits, or a billed API key.
   2026-12-02. Size labels therefore apply to same-repo branches only.
 - On a private repository without code scanning, pass `advanced_security: false` to
   `security.yml`; zizmor then reports through annotations instead of a SARIF upload.
+- A private repository out of hosted minutes can run `security.yml` on self-hosted runners
+  with `runs_on: '["self-hosted","linux","fleet"]'` and `harden: false`.
 - Every job declares least-privilege `permissions`, checkouts drop credentials,
   and `harden-runner` audits network egress (`harden: false` turns it off).
 

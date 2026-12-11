@@ -21,6 +21,12 @@ on:
         description: Run step-security/harden-runner in audit mode first.
         type: boolean
         default: true
+      runs_on:
+        description: >-
+          Runner for every job, as JSON: a label string or an array, for example
+          '["self-hosted","linux","fleet"]'. Pair a self-hosted runner with harden false.
+        type: string
+        default: '"ubuntu-latest"'
       advanced_security:
         description: >-
           Upload zizmor results to code scanning. Set false on a private repository without
@@ -33,7 +39,7 @@ permissions: {}
 jobs:
   actionlint:
     name: actionlint
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runs_on) }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -62,7 +68,7 @@ jobs:
 
   zizmor:
     name: zizmor
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runs_on) }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -86,7 +92,7 @@ jobs:
 
   gitleaks:
     name: gitleaks
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runs_on) }}
     timeout-minutes: 10
     permissions:
       contents: read
