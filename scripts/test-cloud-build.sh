@@ -19,12 +19,25 @@ case "$1 $2" in
     for a in "$@"; do [[ $a != --config=* ]] || cp "${a#--config=}" "$WORK/build.json"; done; echo fake-id ;;
   'builds describe') [[ ${RESULT:-} != unreachable ]] || exit 1
     # The first answer is always "still running", so the launcher must keep asking.
-    if [[ -e $WORK/polled ]]; then echo "${RESULT:-SUCCESS}"; rm "$WORK/polled"; else echo WORKING; touch "$WORK/polled"; fi ;;
+    if [[ -e $WORK/polled ]]; then status=${RESULT:-SUCCESS}; rm "$WORK/polled"; else status=WORKING; touch "$WORK/polled"; fi
+    python3 -I "$WORK/record.py" "$WORK/build.json" "$status" "${CHANGE:-}" ;;
   'logging read') echo 'log line' ;;
   *) exit 9 ;;
 esac
 MOCK
 chmod +x "$WORK/bin/gcloud"
+cat > "$WORK/record.py" <<'PY'
+# Print a build as Google records it: $$ read as $, an empty pool, and timing added. CHANGE alters it.
+import json, sys
+path, status, change = sys.argv[1:]
+r = json.load(open(path))
+for s in r["steps"]:
+    s |= {"args": [a.replace("$$", "$") for a in s["args"]], "status": status, "timing": {}, "pullTiming": {}}
+r["options"]["pool"] = {}
+r |= {"status": status, "id": "fake-id", "projectId": "p", "queueTtl": "3600s"}
+exec(change)
+print(json.dumps(r))
+PY
 export WORK PATH="$WORK/bin:$PATH" WORKFLOW_KIT_CLOUD_BUILD="$WORK/config.json" CLOUD_BUILD_POLL_SECONDS=0
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 # no hooks or settings from this machine
 echo '{"project":"p","project_number":1,"region":"r","bucket":"b","service_account":"s@p","monthly_usd":1}' > "$WORK/config.json"
@@ -34,17 +47,18 @@ echo "$good" > "$WORK/bucket.json"
 cd "$WORK/repo"
 git init -q -b main --template=
 git config user.name t; git config user.email t@t
-# Tracked files must not collide with the launcher's command.sh or shadow the Python modules it uses.
-echo .env > .gitignore; echo secret > .env; echo mine > command.sh
-echo 'raise SystemExit("shadowed")' | tee json.py > shlex.py; git add .; git commit -qm one
+# A tracked json.py must not shadow the Python module the launcher uses.
+echo .env > .gitignore; echo secret > .env
+echo 'raise SystemExit("shadowed")' > json.py; git add .; git commit -qm one
 git update-ref refs/remotes/origin/main HEAD
 git update-ref refs/remotes/origin/other "$(git commit-tree -p HEAD -m other 'HEAD^{tree}')"
 echo two > file; git add .; git commit -qm two
 image=x@sha256:0
 submit() { "$ROOT/cloud-build/submit.sh" --image "$image" "$@"; }
 refuse() { # refuse TEXT COMMAND...
-  text=$1; shift; rm -rf "$WORK/out"
-  if "$@" > "$WORK/log" 2>&1; then fail "accepted: $text"; fi
+  text=$1; shift; rm -rf "$WORK/out"; code=0
+  "$@" > "$WORK/log" 2>&1 || code=$?
+  [[ $code == 2 ]] || fail "exit $code, not 2: $text"
   grep -q -- "$text" "$WORK/log" || { cat "$WORK/log" >&2; fail "wrong refusal: $text"; }
   [[ ! -e $WORK/out ]] || fail "uploaded despite: $text"
 }
@@ -69,7 +83,7 @@ grep -qx "PASS $head" "$WORK/log" || fail 'no PASS line'
 [[ $(run_steps) == 'a b|$HOME|~|' ]] || fail 'command quoting'
 out=$WORK/out
 [[ $(git -C "$out" rev-parse HEAD) == "$head" && -z $(git -C "$out" status --porcelain) ]] || fail 'wrong checkout'
-[[ $(cat "$out/file") == two && $(cat "$out/command.sh") == mine ]] || fail 'checkout contents'
+[[ $(cat "$out/file") == two ]] || fail 'checkout contents'
 [[ ! -e $out/.env && ! -e $out/.git/config && ! -e $out/checkout.tar ]] || fail 'extra files uploaded'
 [[ $(git -C "$out" merge-base HEAD origin/main) == $(git rev-parse HEAD~1) ]] || fail 'merge base'
 python3 -I - "$WORK/build.json" "$head" <<'PY' || fail 'build definition'
@@ -78,7 +92,9 @@ b = json.load(open(sys.argv[1]))
 assert b["timeout"] == "420s", b["timeout"]
 assert b["serviceAccount"] == "projects/p/serviceAccounts/s@p"
 assert b["options"] == {"logging": "CLOUD_LOGGING_ONLY", "machineType": "E2_HIGHCPU_8"}
-assert b["steps"][1]["name"] == "x@sha256:0" and sys.argv[2] in b["tags"]
+assert "@sha256:" in b["steps"][0]["name"] and sys.argv[2] in b["tags"]
+assert b["steps"][1]["name"] == "x@sha256:0" and b["steps"][1]["entrypoint"] == "printf"
+assert b["steps"][1]["args"] == ["%s|", "a b", "$$HOME", "~"]
 PY
 grep -q "^builds list --project=p --region=r --filter=createTime>=$(date -u +%Y-%m)-01T00:00:00Z --limit=unlimited " "$WORK/calls" || fail 'monthly spend query'
 grep -q '^builds submit .*--project=p --region=r --async .*--gcs-source-staging-dir=gs://b/source' "$WORK/calls" || fail 'submit arguments'
@@ -96,6 +112,10 @@ grep -q "^PASS $(git -C "$WORK/linked" rev-parse HEAD)" "$WORK/log" || { cat "$W
 [[ $(git rev-parse --is-shallow-repository) == false && -z $(git branch --list candidate) ]] || fail 'changed the caller'
 
 refuse 'pinned by digest' "$ROOT/cloud-build/submit.sh" --image x:latest -- true
+refuse 'the command needs a name' submit -- ''
+refuse 'the command needs a name' submit -- true "$(printf '%010001d' 0)"
+# shellcheck disable=SC2046
+refuse 'the command needs a name' submit -- true $(seq 101)
 refuse 'over the monthly limit' submit --timeout 999 -- true
 refuse 'over the monthly limit' submit --timeout 100 --machine E2_HIGHCPU_8 -- true
 BUILDS='[{"timeout":"9000s"}]' refuse 'over the monthly limit' submit -- true
@@ -111,8 +131,31 @@ WORKFLOW_KIT_CLOUD_BUILD=$WORK/short.json refuse region submit -- true
 echo dirty > file
 refuse 'commit all changes' submit -- true
 git checkout -q file
-for result in FAILURE TIMEOUT CANCELLED EXPIRED INTERNAL_ERROR unreachable; do
-  if RESULT=$result submit -- true > "$WORK/log" 2>&1; then fail "$result reported as a pass"; fi
-  if grep -q '^PASS' "$WORK/log"; then fail "$result printed PASS"; fi
-done
+outcome() { # outcome CODE NAME: the next submission must exit CODE without PASS
+  code=0; submit -- true > "$WORK/log" 2>&1 || code=$?
+  [[ $code == "$1" ]] || { cat "$WORK/log" >&2; fail "exit $code, not $1: $2"; }
+  if grep -q '^PASS' "$WORK/log"; then fail "$2 printed PASS"; fi
+}
+for result in FAILURE TIMEOUT; do RESULT=$result outcome 1 "$result"; done
+for result in CANCELLED EXPIRED INTERNAL_ERROR unreachable; do RESULT=$result outcome 2 "$result"; done
+# A build that passed but is not the one that was sent gives no verdict.
+while read -r change <&3; do
+  CHANGE="if status == 'SUCCESS': $change" outcome 2 "$change"
+  grep -q 'does not match what was sent' "$WORK/log" || fail "wrong refusal: $change"
+done 3<<'EOF'
+r["steps"][0]["args"][3] = "0" * 40
+r["steps"][1]["args"] = ["changed"]
+r["steps"][1]["entrypoint"] = "echo"
+r["steps"][1]["env"] = []
+r["steps"][1]["allowFailure"] = True
+r["steps"][1]["status"] = "QUEUED"
+r["steps"].pop()
+r.pop("steps")
+r["options"]["machineType"] = "E2_MEDIUM"
+r["serviceAccount"] = "other"
+r["timeout"] = "1s"
+r["tags"] = []
+r["substitutions"] = {"_X": "y"}
+EOF
+CHANGE='r = []' outcome 2 'unreadable record'
 echo 'Cloud Build launcher checks passed'

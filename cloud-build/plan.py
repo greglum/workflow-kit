@@ -8,10 +8,10 @@ from pathlib import Path
 # USD per minute in the default pool, https://cloud.google.com/build/pricing (2026-12-22).
 # Free minutes are ignored, so the estimate errs high.
 PRICES = {"E2_MEDIUM": 0.003, "E2_STANDARD_2": 0.006, "E2_HIGHCPU_8": 0.0156, "E2_HIGHCPU_32": 0.0624}
+GIT_IMAGE = "gcr.io/cloud-builders/git@sha256:24a9f05817570866930e7dc32a13c90e497d947396459683cbdf118b06cd2118"
 CHECKOUT = """\
 tar -xf checkout.tar
 rm checkout.tar
-mv command.sh .git/cloud-build-command.sh
 git checkout --quiet --detach "$1"
 test "$(git rev-parse HEAD)" = "$1"
 chmod -R a+rwX .
@@ -52,12 +52,19 @@ def cost(build):
     return seconds / 60 * price
 
 
+def escape(text):  # Cloud Build reads a single $ as its own substitution.
+    return text.replace("$", "$$")
+
+
 def main():
-    config_path, tmp, image, minutes, machine, head = sys.argv[1:]
+    config_path, tmp, image, minutes, machine, head, *command = sys.argv[1:]
     config = json.loads(Path(config_path).read_text())
     tmp = Path(tmp)
     if machine not in PRICES:
         sys.exit("cloud-build: --machine must be one of " + ", ".join(PRICES))
+    # An empty name would run the image's own entrypoint instead.
+    if not command[0] or len(command) > 101 or max(map(len, map(escape, command))) > 10_000:
+        sys.exit("cloud-build: the command needs a name, at most 100 arguments and 10,000 characters in each")
     check_bucket(json.loads((tmp / "bucket.json").read_text()), config["project_number"])
     spent = sum(cost(b) for b in json.loads((tmp / "builds.json").read_text()))
     worst = int(minutes) * PRICES[machine]
@@ -68,9 +75,9 @@ def main():
     print(summary)
     build = {
         "steps": [
-            {"name": "gcr.io/cloud-builders/git", "entrypoint": "bash",
-             "args": ["-euc", CHECKOUT.replace("$", "$$"), "checkout", head]},
-            {"name": image, "entrypoint": "bash", "args": [".git/cloud-build-command.sh"],
+            {"name": GIT_IMAGE, "entrypoint": "bash",
+             "args": ["-euc", escape(CHECKOUT), "checkout", head]},
+            {"name": image, "entrypoint": escape(command[0]), "args": [escape(a) for a in command[1:]],
              # The checkout belongs to root; the image may run as another user.
              "env": ["GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*"]},
         ],

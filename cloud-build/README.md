@@ -8,12 +8,14 @@ Public repositories should keep the free GitHub runners the rest of this kit use
   bash -euc 'npm ci; npm run typecheck; npm test'
 ```
 
-It exits 0 only when the command passed, and prints the last 80 log lines when it did not.
+It prints `PASS` and exits 0 only when the command passed and Google's record of the build matches what
+was sent. It exits 1 when the command failed or timed out, after printing the last 80 log lines, and 2
+when there is no verdict, such as a refusal, a cancelled build or lost contact.
 Closing the terminal does not cancel the build.
 
 | Option | Meaning |
 | --- | --- |
-| `--image` | Image with your tools and `bash`, pinned by digest |
+| `--image` | Image with your tools, pinned by digest |
 | `--base` | Base of the history to include (default `origin/main`) |
 | `--timeout` | Minutes before the build stops (default 30) |
 | `--machine` | `E2_STANDARD_2` (default), `E2_MEDIUM`, `E2_HIGHCPU_8` or `E2_HIGHCPU_32` |
