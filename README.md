@@ -2,10 +2,11 @@
 
 Reusable GitHub Actions for public repositories: a Gemini assistant, workflow
 and secret scanning, CodeQL, OpenSSF Scorecard, Dependabot, CodeRabbit config,
-PR size labels and stale sweeps. Everything is free: standard GitHub-hosted
+PR size labels and stale sweeps. All of this is free: standard GitHub-hosted
 runners cost nothing on public repositories, CodeRabbit is free for open
-source, and Gemini runs on a free-tier AI Studio key. The kit uses no paid
-service and no subscription quota.
+source, and Gemini runs on a free-tier AI Studio key. The workflows use no paid
+service and no subscription quota. The separate [Cloud Build launcher](#private-repositories)
+for private repositories can cost money.
 
 Each repository gets a few short stub workflows that call the reusable
 workflows here, pinned to a kit commit SHA with a version comment
@@ -82,6 +83,11 @@ Gemini automatic review is enabled by default for non-draft same-repo PRs (`auto
 
 Claude is left out on purpose: `claude-code-action` needs either a subscription
 token, which spends Pro/Max usage limits, or a billed API key.
+
+## Private repositories
+
+[cloud-build](cloud-build/README.md) runs a private repository's checks in your own Google Cloud
+project, with a monthly spending limit. It is separate from the installer and can cost money.
 
 ## Security choices
 
