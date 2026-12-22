@@ -22,7 +22,7 @@ done
 
 config=${WORKFLOW_KIT_CLOUD_BUILD:-$HOME/.config/workflow-kit/cloud-build.json}
 [[ -f $config ]] || die "missing $config (see cloud-build/README.md)"
-setting() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$config" "$1"; }
+setting() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$config" "$1"; }
 project=$(setting project)
 region=$(setting region)
 bucket=$(setting bucket)
@@ -31,7 +31,8 @@ bucket=$(setting bucket)
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 cd "$(git rev-parse --show-toplevel)"
-[[ -z $(git status --porcelain) ]] || die 'commit all changes first'
+changes=$(git status --porcelain)
+[[ -z $changes ]] || die 'commit all changes first'
 head=$(git rev-parse HEAD)
 base_sha=$(git rev-parse --verify --end-of-options "$base^{commit}") || die "unknown base: $base"
 merge_base=$(git merge-base "$base_sha" "$head") || die "no shared history with $base"
@@ -54,7 +55,7 @@ git -C "$tmp/repo" fetch -q --depth="$depth" --no-tags "$PWD" \
 files=(.git/objects .git/refs .git/HEAD)
 [[ ! -f $tmp/repo/.git/shallow ]] || files+=(.git/shallow)
 COPYFILE_DISABLE=1 tar -cf "$tmp/source/checkout.tar" -C "$tmp/repo" "${files[@]}"
-python3 -c 'import shlex, sys; print("exec --", shlex.join(sys.argv[1:]))' "$@" > "$tmp/source/command.sh"
+python3 -I -c 'import shlex, sys; print("exec --", shlex.join(sys.argv[1:]))' "$@" > "$tmp/source/command.sh"
 
 # Detach, so closing this terminal does not cancel the build.
 id=$(gcloud builds submit "$tmp/source" --project="$project" --region="$region" --async \

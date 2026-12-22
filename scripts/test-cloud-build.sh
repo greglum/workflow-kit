@@ -34,8 +34,9 @@ echo "$good" > "$WORK/bucket.json"
 cd "$WORK/repo"
 git init -q -b main --template=
 git config user.name t; git config user.email t@t
-# A tracked command.sh must not collide with the launcher's own.
-echo .env > .gitignore; echo secret > .env; echo mine > command.sh; git add .; git commit -qm one
+# Tracked files must not collide with the launcher's command.sh or shadow the Python modules it uses.
+echo .env > .gitignore; echo secret > .env; echo mine > command.sh
+echo 'raise SystemExit("shadowed")' | tee json.py > shlex.py; git add .; git commit -qm one
 git update-ref refs/remotes/origin/main HEAD
 git update-ref refs/remotes/origin/other "$(git commit-tree -p HEAD -m other 'HEAD^{tree}')"
 echo two > file; git add .; git commit -qm two

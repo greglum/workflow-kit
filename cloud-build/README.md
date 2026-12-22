@@ -48,10 +48,12 @@ Create `~/.config/workflow-kit/cloud-build.json`. Do not commit it.
   from someone else.
 - **Spending.** The launcher prices this month's builds in the region at list price, ignoring free
   minutes, and reserves the full timeout of running ones. It refuses a build that could pass
-  `monthly_usd`. It assumes the default pool, not a private one. Two submissions at the same moment can each miss the other, and storage and
-  network are not counted. Set a Cloud Billing budget alert as well.
+  `monthly_usd`. It assumes the default pool, not a private one. Two submissions at the same moment
+  can each miss the other, and storage and network are not counted. Set a Cloud Billing budget alert
+  as well.
 - **Committed files only.** Ignored and untracked files stay on your machine. The upload includes the
-  commits since the merge base and a few before it. Git LFS objects and submodules are not included.
+  commits since the merge base and a few before it. Git LFS objects and submodules are not included,
+  and a partial clone is refused.
 - **Docker version.** The worker's own engine can be old (20.10 on December 22, 2026). If a check
   needs a newer one, run a pinned `docker:dind` image inside the build.
 - **Advisory.** It posts nothing to GitHub.
