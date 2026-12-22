@@ -63,8 +63,8 @@ def main():
     if machine not in PRICES:
         sys.exit("cloud-build: --machine must be one of " + ", ".join(PRICES))
     # An empty name would run the image's own entrypoint instead.
-    if not command[0] or len(command) > 101 or max(map(len, map(escape, command))) > 10_000:
-        sys.exit("cloud-build: the command needs a name, at most 100 arguments and 10,000 characters in each")
+    if not command[0] or "$" in command[0] or len(command) > 101 or max(map(len, map(escape, command))) > 10_000:
+        sys.exit("cloud-build: the command needs a name without $, at most 100 arguments and 10,000 characters in each")
     check_bucket(json.loads((tmp / "bucket.json").read_text()), config["project_number"])
     spent = sum(cost(b) for b in json.loads((tmp / "builds.json").read_text()))
     worst = int(minutes) * PRICES[machine]
@@ -77,7 +77,7 @@ def main():
         "steps": [
             {"name": GIT_IMAGE, "entrypoint": "bash",
              "args": ["-euc", escape(CHECKOUT), "checkout", head]},
-            {"name": image, "entrypoint": escape(command[0]), "args": [escape(a) for a in command[1:]],
+            {"name": image, "entrypoint": command[0], "args": [escape(a) for a in command[1:]],
              # The checkout belongs to root; the image may run as another user.
              "env": ["GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*"]},
         ],

@@ -15,11 +15,11 @@ echo "$*" >> "$WORK/calls"
 case "$1 $2" in
   'storage buckets') cat "$WORK/bucket.json" ;;
   'builds list') echo "${BUILDS:-[]}" ;;
-  'builds submit') rm -rf "$WORK/out"; cp -R "$3" "$WORK/out"
+  'builds submit') rm -rf "$WORK/out" || :; cp -R "$3" "$WORK/out"
     for a in "$@"; do [[ $a != --config=* ]] || cp "${a#--config=}" "$WORK/build.json"; done; echo fake-id ;;
   'builds describe') [[ ${RESULT:-} != unreachable ]] || exit 1
     # The first answer is always "still running", so the launcher must keep asking.
-    if [[ -e $WORK/polled ]]; then status=${RESULT:-SUCCESS}; rm "$WORK/polled"; else status=WORKING; touch "$WORK/polled"; fi
+    if [[ -e $WORK/polled ]]; then status=${RESULT:-SUCCESS}; rm "$WORK/polled" || :; else status=WORKING; touch "$WORK/polled"; fi
     python3 -I "$WORK/record.py" "$WORK/build.json" "$status" "${CHANGE:-}" ;;
   'logging read') echo 'log line' ;;
   *) exit 9 ;;
@@ -27,17 +27,27 @@ esac
 MOCK
 chmod +x "$WORK/bin/gcloud"
 cat > "$WORK/record.py" <<'PY'
-# Print a build as Google records it: $$ read as $, an empty pool, and timing added. CHANGE alters it.
+# Print a build as Google records it (real builds, December 22, 2026). CHANGE alters it.
 import json, sys
 path, status, change = sys.argv[1:]
 r = json.load(open(path))
-for s in r["steps"]:
-    s |= {"args": [a.replace("$$", "$") for a in s["args"]], "status": status, "timing": {}, "pullTiming": {}}
+first, second = {"FAILURE": ("SUCCESS", "FAILURE"), "TIMEOUT": ("SUCCESS", "CANCELLED")}.get(status, (status, status))
+for s, step_status in zip(r["steps"], (first, second)):
+    s |= {"args": [a.replace("$$", "$") for a in s["args"]], "status": step_status, "timing": {}, "pullTiming": {}}
+    if not s["args"]:
+        del s["args"]
+    if step_status in ("FAILURE", "CANCELLED"):
+        s["exitCode"] = 1
 r["options"]["pool"] = {}
+r["results"] = {"buildStepImages": ["sha256:1", "sha256:0"]}
 r |= {"status": status, "id": "fake-id", "projectId": "p", "queueTtl": "3600s"}
 exec(change)
 print(json.dumps(r))
 PY
+mkdir "$WORK/broken" "$WORK/norm"
+printf '#!/bin/sh\nexit 1\n' > "$WORK/broken/mktemp"
+printf '#!/bin/sh\n/bin/rm "$@"\nexit 1\n' > "$WORK/norm/rm"
+chmod +x "$WORK/broken/mktemp" "$WORK/norm/rm"
 export WORK PATH="$WORK/bin:$PATH" WORKFLOW_KIT_CLOUD_BUILD="$WORK/config.json" CLOUD_BUILD_POLL_SECONDS=0
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 # no hooks or settings from this machine
 echo '{"project":"p","project_number":1,"region":"r","bucket":"b","service_account":"s@p","monthly_usd":1}' > "$WORK/config.json"
@@ -97,7 +107,7 @@ assert b["steps"][1]["name"] == "x@sha256:0" and b["steps"][1]["entrypoint"] == 
 assert b["steps"][1]["args"] == ["%s|", "a b", "$$HOME", "~"]
 PY
 grep -q "^builds list --project=p --region=r --filter=createTime>=$(date -u +%Y-%m)-01T00:00:00Z --limit=unlimited " "$WORK/calls" || fail 'monthly spend query'
-grep -q '^builds submit .*--project=p --region=r --async .*--gcs-source-staging-dir=gs://b/source' "$WORK/calls" || fail 'submit arguments'
+grep -q '^builds submit .*--project=p --region=r --async .*--timeout=420s .*--gcs-source-staging-dir=gs://b/source' "$WORK/calls" || fail 'submit arguments'
 submit --base origin/other -- true > /dev/null
 [[ $(tar -xOf "$out/checkout.tar" .git/refs/remotes/origin/main) == $(git rev-parse origin/other) ]] || fail '--base ignored'
 submit -- -c true > /dev/null
@@ -113,6 +123,8 @@ grep -q "^PASS $(git -C "$WORK/linked" rev-parse HEAD)" "$WORK/log" || { cat "$W
 
 refuse 'pinned by digest' "$ROOT/cloud-build/submit.sh" --image x:latest -- true
 refuse 'the command needs a name' submit -- ''
+# shellcheck disable=SC2016
+refuse 'the command needs a name' submit -- '$HOME/check'
 refuse 'the command needs a name' submit -- true "$(printf '%010001d' 0)"
 # shellcheck disable=SC2046
 refuse 'the command needs a name' submit -- true $(seq 101)
@@ -141,7 +153,7 @@ for result in CANCELLED EXPIRED INTERNAL_ERROR unreachable; do RESULT=$result ou
 # A build that passed but is not the one that was sent gives no verdict.
 while read -r change <&3; do
   CHANGE="if status == 'SUCCESS': $change" outcome 2 "$change"
-  grep -q 'does not match what was sent' "$WORK/log" || fail "wrong refusal: $change"
+  grep -q '(unverified)$' "$WORK/log" || fail "wrong refusal: $change"
 done 3<<'EOF'
 r["steps"][0]["args"][3] = "0" * 40
 r["steps"][1]["args"] = ["changed"]
@@ -158,4 +170,18 @@ r["tags"] = []
 r["substitutions"] = {"_X": "y"}
 EOF
 CHANGE='r = []' outcome 2 'unreadable record'
+# A failure counts only when the command itself ran and failed in the build that was sent.
+while read -r change <&3; do
+  RESULT=FAILURE CHANGE="if status == 'FAILURE': $change" outcome 2 "failure: $change"
+done 3<<'EOF'
+r["steps"][0]["status"], r["steps"][1]["status"] = "FAILURE", "QUEUED"
+r["results"]["buildStepImages"][1] = ""
+r.pop("results")
+r["steps"][1]["args"] = ["changed"]
+r["timeout"] = "1s"
+EOF
+# Errors on this machine give no verdict either.
+env -u HOME -u WORKFLOW_KIT_CLOUD_BUILD "$ROOT/cloud-build/submit.sh" --image "$image" -- true > "$WORK/log" 2>&1 && fail 'passed without HOME'
+[[ $(TMPDIR=$WORK/none PATH="$WORK/broken:$PATH" submit -- true > /dev/null 2>&1; echo $?) == 2 ]] || fail 'mktemp failure'
+[[ $(PATH="$WORK/norm:$PATH" submit -- true 2> /dev/null; echo "exit $?") == *PASS*'exit 0' ]] || fail 'cleanup failure hid a pass'
 echo 'Cloud Build launcher checks passed'

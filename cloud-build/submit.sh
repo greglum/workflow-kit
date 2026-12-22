@@ -6,8 +6,10 @@ set -euo pipefail
 umask 077
 die() { echo "cloud-build: $*" >&2; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-tmp=$(mktemp -d) verdict='' rc=0
-trap 'rc=$?; rm -rf "$tmp"; [[ $rc == 0 || -n $verdict ]] || exit 2' EXIT
+# Only a verified build changes this, so an error here can never look like a pass or a failed check.
+verdict=2 tmp=''
+trap 'rm -rf "$tmp" || true; exit "$verdict"' EXIT
+tmp=$(mktemp -d)
 
 image='' base=origin/main timeout=30 machine=E2_STANDARD_2
 while [[ $# -gt 0 ]]; do
@@ -59,7 +61,7 @@ COPYFILE_DISABLE=1 tar -cf "$tmp/source/checkout.tar" -C "$tmp/repo" "${files[@]
 
 # Detach, so closing this terminal does not cancel the build.
 id=$(gcloud builds submit "$tmp/source" --project="$project" --region="$region" --async \
-  --config="$tmp/build.json" --gcs-source-staging-dir="gs://$bucket/source" --format='value(id)')
+  --config="$tmp/build.json" --timeout="$((timeout * 60))s" --gcs-source-staging-dir="gs://$bucket/source" --format='value(id)')
 [[ -n $id ]] || die 'no build id returned'
 echo "Build $id: https://console.cloud.google.com/cloud-build/builds;region=$region/$id?project=$project"
 misses=0
@@ -72,17 +74,18 @@ while :; do
     [[ $misses -lt 5 ]] || die "lost contact with build $id; it may still be running"
   fi
   case "$status" in
-    SUCCESS)
-      python3 -I "$here/verify.py" "$tmp/build.json" "$tmp/record.json"
-      echo "PASS $head"; exit 0 ;;
     QUEUED|PENDING|WORKING|UNKNOWN) sleep "${CLOUD_BUILD_POLL_SECONDS:-10}" ;;
-    *)
-      echo "$status $head" >&2
-      gcloud logging read "log_id(\"cloudbuild\") AND resource.labels.build_id=\"$id\"" \
-        --project="$project" --limit=80 --format='value(textPayload)' \
-        | awk '{ line[NR] = $0 } END { for (i = NR; i; i--) print line[i] }' >&2 || true
-      # Cancelled, expired and internal errors say nothing about the command.
-      [[ $status != FAILURE && $status != TIMEOUT ]] || verdict=failed
-      exit 1 ;;
+    *) break ;;
   esac
 done
+result=$(python3 -I "$here/verify.py" "$tmp/build.json" "$tmp/record.json") || result=unverified
+if [[ $result == passed ]]; then
+  echo "PASS $head"
+  verdict=0
+  exit
+fi
+echo "$status $head ($result)" >&2
+gcloud logging read "log_id(\"cloudbuild\") AND resource.labels.build_id=\"$id\"" \
+  --project="$project" --limit=80 --format='value(textPayload)' \
+  | awk '{ line[NR] = $0 } END { for (i = NR; i; i--) print line[i] }' >&2 || true
+[[ $result != failed ]] || verdict=1

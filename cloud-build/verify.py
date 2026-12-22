@@ -1,31 +1,40 @@
-"""Exit 0 only when Google's record of a passed build matches the definition that was sent."""
+"""Print passed or failed, but only when Google's record of the build matches what was sent."""
 
 import json
 import sys
 from pathlib import Path
 
-ADDED = {"status", "timing", "pullTiming"}  # What Google adds to a step that passed.
+ADDED = {"status", "timing", "pullTiming", "exitCode"}  # What Google adds to a step.
+
+
+def defined(step):
+    """A step as sent: Google stores $$ as $ and leaves out an empty list."""
+    args = [a.replace("$$", "$") for a in step.get("args", [])]
+    return {**{k: v for k, v in step.items() if k not in ADDED}, "args": args}
 
 
 def differences(sent, record):
-    """Name every part of the record that is not what was sent, or did not pass."""
-    unescaped = [{**s, "args": [a.replace("$$", "$") for a in s["args"]]} for s in sent["steps"]]
-    ran = [{k: v for k, v in s.items() if k not in ADDED} for s in record.get("steps", [])]
     options = {k: v for k, v in record.get("options", {}).items() if (k, v) != ("pool", {})}
-    checks = {
-        "status": record.get("status") == "SUCCESS",
-        "step status": all(s.get("status") == "SUCCESS" for s in record.get("steps", [])),
-        "steps": ran == unescaped,
-        "options": options == sent["options"],
-        "service account": record.get("serviceAccount") == sent["serviceAccount"],
-        "timeout": record.get("timeout") == sent["timeout"],
-        "tags": record.get("tags") == sent["tags"],
-        "substitutions": not record.get("substitutions"),
+    recorded = {**record, "options": options, "steps": [defined(s) for s in record.get("steps", [])]}
+    expected = {**sent, "steps": [defined(s) for s in sent["steps"]]}
+    found = [key for key, value in expected.items() if recorded.get(key) != value]
+    return found + ["substitutions"] * bool(record.get("substitutions"))
+
+
+def verdict(record):
+    """The command passed or failed only if the checkout passed and the command's image ran."""
+    statuses = (record["status"], *(s.get("status") for s in record["steps"]))
+    ran = all(record.get("results", {}).get("buildStepImages", [""]))
+    outcomes = {
+        ("SUCCESS", "SUCCESS", "SUCCESS"): "passed",
+        ("FAILURE", "SUCCESS", "FAILURE"): "failed",
+        ("TIMEOUT", "SUCCESS", "CANCELLED"): "failed",
     }
-    return [name for name, same in checks.items() if not same]
+    return outcomes.get(statuses) if ran else None
 
 
 if __name__ == "__main__":
-    found = differences(*(json.loads(Path(p).read_text()) for p in sys.argv[1:]))
-    if found:
+    sent, record = (json.loads(Path(p).read_text()) for p in sys.argv[1:])
+    if found := differences(sent, record):
         sys.exit("cloud-build: the build record does not match what was sent: " + ", ".join(found))
+    print(verdict(record) or sys.exit("cloud-build: the build ended before the command gave a result"))
