@@ -5,11 +5,11 @@
 set -euo pipefail
 umask 077
 die() { echo "cloud-build: $*" >&2; exit 2; }
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Only a verified build changes this, so an error here can never look like a pass or a failed check.
 verdict=2 tmp=''
 trap 'rm -rf "$tmp" || true; exit "$verdict"' EXIT
 tmp=$(mktemp -d)
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 image='' base=origin/main timeout=30 machine=E2_STANDARD_2
 while [[ $# -gt 0 ]]; do

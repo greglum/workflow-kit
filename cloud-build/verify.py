@@ -7,16 +7,12 @@ from pathlib import Path
 ADDED = {"status", "timing", "pullTiming", "exitCode"}  # What Google adds to a step.
 
 
-def defined(step):
-    """A step as sent: Google stores $$ as $ and leaves out an empty list."""
-    args = [a.replace("$$", "$") for a in step.get("args", [])]
-    return {**{k: v for k, v in step.items() if k not in ADDED}, "args": args}
-
-
 def differences(sent, record):
     options = {k: v for k, v in record.get("options", {}).items() if (k, v) != ("pool", {})}
-    recorded = {**record, "options": options, "steps": [defined(s) for s in record.get("steps", [])]}
-    expected = {**sent, "steps": [defined(s) for s in sent["steps"]]}
+    # Google leaves out an empty list, and stores the $$ that was sent as $.
+    steps = [{"args": [], **{k: v for k, v in s.items() if k not in ADDED}} for s in record.get("steps", [])]
+    recorded = {**record, "options": options, "steps": steps}
+    expected = {**sent, "steps": [{**s, "args": [a.replace("$$", "$") for a in s["args"]]} for s in sent["steps"]]}
     found = [key for key, value in expected.items() if recorded.get(key) != value]
     return found + ["substitutions"] * bool(record.get("substitutions"))
 

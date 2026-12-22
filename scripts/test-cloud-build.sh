@@ -87,10 +87,10 @@ PY
 
 head=$(git rev-parse HEAD)
 # shellcheck disable=SC2016 # the literal $HOME must survive quoting
-submit --timeout 7 --machine E2_HIGHCPU_8 -- printf '%s|' 'a b' '$HOME' '~' > "$WORK/log"
+submit --timeout 7 --machine E2_HIGHCPU_8 -- printf '%s|' 'a b' '$HOME' '$$' '~' > "$WORK/log"
 grep -qx "PASS $head" "$WORK/log" || fail 'no PASS line'
 # shellcheck disable=SC2016
-[[ $(run_steps) == 'a b|$HOME|~|' ]] || fail 'command quoting'
+[[ $(run_steps) == 'a b|$HOME|$$|~|' ]] || fail 'command quoting'
 out=$WORK/out
 [[ $(git -C "$out" rev-parse HEAD) == "$head" && -z $(git -C "$out" status --porcelain) ]] || fail 'wrong checkout'
 [[ $(cat "$out/file") == two ]] || fail 'checkout contents'
@@ -104,7 +104,7 @@ assert b["serviceAccount"] == "projects/p/serviceAccounts/s@p"
 assert b["options"] == {"logging": "CLOUD_LOGGING_ONLY", "machineType": "E2_HIGHCPU_8"}
 assert "@sha256:" in b["steps"][0]["name"] and sys.argv[2] in b["tags"]
 assert b["steps"][1]["name"] == "x@sha256:0" and b["steps"][1]["entrypoint"] == "printf"
-assert b["steps"][1]["args"] == ["%s|", "a b", "$$HOME", "~"]
+assert b["steps"][1]["args"] == ["%s|", "a b", "$$HOME", "$$$$", "~"]
 PY
 grep -q "^builds list --project=p --region=r --filter=createTime>=$(date -u +%Y-%m)-01T00:00:00Z --limit=unlimited " "$WORK/calls" || fail 'monthly spend query'
 grep -q '^builds submit .*--project=p --region=r --async .*--timeout=420s .*--gcs-source-staging-dir=gs://b/source' "$WORK/calls" || fail 'submit arguments'
@@ -157,6 +157,7 @@ while read -r change <&3; do
 done 3<<'EOF'
 r["steps"][0]["args"][3] = "0" * 40
 r["steps"][1]["args"] = ["changed"]
+r["steps"][0]["args"][1] = r["steps"][0]["args"][1].replace("$", "$$")
 r["steps"][1]["entrypoint"] = "echo"
 r["steps"][1]["env"] = []
 r["steps"][1]["allowFailure"] = True

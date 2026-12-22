@@ -9,7 +9,7 @@ Public repositories should keep the free GitHub runners the rest of this kit use
 ```
 
 It prints `PASS` and exits 0 only when the command passed and Google's record of the build matches what
-was sent. It exits 1 when that record shows the command failed or timed out. It exits 2 when there is no
+was sent. It exits 1 when that record shows the command failed, could not start or timed out. It exits 2 when there is no
 verdict, such as a refusal, a cancelled build, an image that would not download or lost contact. A build
 that did not pass also prints its last 80 log lines.
 Closing the terminal does not cancel the build.
