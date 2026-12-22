@@ -4,6 +4,6 @@
   installer copies live in `templates/`. Keep both in step.
 - Pin every third-party action to a full commit SHA resolved from the GitHub API,
   with the version in a trailing comment. Never write a SHA from memory.
-- Before committing: `shellcheck install.sh scripts/*.sh`, `actionlint .github/workflows/*.yml`,
-  `zizmor --offline .github/workflows`, and `scripts/test-install.sh`.
+- Before committing: `shellcheck install.sh scripts/*.sh cloud-build/*.sh`, `actionlint .github/workflows/*.yml`,
+  `zizmor --offline .github/workflows`, `scripts/test-install.sh` and `scripts/test-cloud-build.sh`.
 - Add what each repository rollout teaches to `LESSONS.md`.

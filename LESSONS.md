@@ -132,3 +132,13 @@ Each rollout adds what it taught and what changed in the kit as a result.
   scanning or a public repo), `coderabbit`, `dependabot` when the repo already
   has its graph updates, and the `hygiene` job (size labels and stale sweeps are
   noise on a one-maintainer repo).
+
+## Cloud Build launcher (2026-12-22)
+
+- **A paid option stays outside the installer.** `cloud-build/` is for private repositories only and
+  runs from the owner's machine. The free-only rule still covers every workflow the kit installs.
+- **`gcloud builds list` returns 50 builds by default.** A spending check that omits
+  `--limit=unlimited` stops counting after that.
+- **Clear Git's exported variables before creating another repository.** Hooks and aliases in a linked
+  worktree export `GIT_DIR`, so `git -C elsewhere fetch --depth` made the caller's own clone shallow.
+- **Break the script to test the test.** The first launcher test passed 21 of 24 deliberate breakages.
