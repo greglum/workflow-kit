@@ -25,9 +25,11 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck install.sh scripts/*.sh cloud-build/*.sh
+        run: shellcheck install.sh scripts/*.sh cloud-build/*.sh box/*.sh
       - name: Cloud Build launcher fixtures
         run: scripts/test-cloud-build.sh
+      - name: Box launcher fixtures
+        run: scripts/test-box.sh
       - name: Install actionlint and zizmor
         run: |
           bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP"

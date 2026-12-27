@@ -89,6 +89,9 @@ token, which spends Pro/Max usage limits, or a billed API key.
 [cloud-build](cloud-build/README.md) runs a private repository's checks in your own Google Cloud
 project, with a monthly spending limit. It is separate from the installer and can cost money.
 
+[box](box/README.md) runs the same kind of check on a Linux machine you own or rent, over SSH, with no
+CI service and no GitHub credential on the machine. Its cost is the machine.
+
 ## Security choices
 
 - Every third-party action is pinned to a full commit SHA; zizmor enforces it.

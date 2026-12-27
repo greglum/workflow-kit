@@ -142,3 +142,61 @@ Each rollout adds what it taught and what changed in the kit as a result.
 - **Clear Git's exported variables before creating another repository.** Hooks and aliases in a linked
   worktree export `GIT_DIR`, so `git -C elsewhere fetch --depth` made the caller's own clone shallow.
 - **Break the script to test the test.** The first launcher test passed 21 of 24 deliberate breakages.
+
+## Box launcher (2026-12-26)
+
+- **Keep one meaning for each exit code.** `box/` and `cloud-build/` both exit 0 for a pass, 1 for a
+  failed check and 2 for no verdict, so a repository's wrapper can switch between them.
+- **A result line needs a value the job never sees.** The job's output and the box's verdict share one
+  stream, so the launcher counts only a line that carries a random key. The first version reused the
+  run's id, which the job could read from its checkout path and from `.git/FETCH_HEAD`. Use a value
+  that names nothing else.
+- **Start the result line with a newline.** Output that does not end with one glued itself to the
+  result, and a passing job was reported as lost. Read the log with `LC_ALL=C` too: BSD `sed` stops at
+  a byte that is not UTF-8.
+- **Create the container, then start it.** `docker run` and `timeout` use exit codes 124 to 127 for
+  their own failures, which a command may also return. After `docker create` and `docker start -a`,
+  `docker inspect` gives the command's own exit code.
+- **One deadline, not one per step.** A timeout handed whole to the command after a wait for a slot
+  let a job take nearly twice its limit.
+- **SSH joins its arguments with spaces.** `ssh host script "$key"` delivers the key as three words.
+  Read `"$*"`, or send values on standard input.
+- **sshd keeps the first value it reads.** A `90-` file in `sshd_config.d` lost to a host image's
+  `50-` or `60-` file that turned password logins on. Name the file `00-` and check `sshd -T`.
+- **A firewall that denies incoming traffic also stops containers reaching the host.** On a host that
+  answers DNS itself, containers could not resolve names until port 53 was allowed on `docker0`.
+- **Files written by a root container outlive the job.** The box's user could not delete them, so
+  checkouts piled up. Delete them from a container that runs as root.
+- **Quote arguments for a remote shell with `shlex.quote`.** Bash 3.2's `printf %q` leaves `~` bare,
+  and the remote shell expanded it.
+- **Docker's `until` prune filter is the image's creation time**, not when it was last used. With
+  `-a` it removes any idle image older than the limit, including one that was built on the host.
+- **`--depth` applies to every ref fetched.** The base gets the same depth as the head, so the checkout
+  holds a few commits before the merge base. A test with a three-commit history cannot see a wrong depth.
+- **`cmd | grep -q` fails under `pipefail`.** `grep -q` exits at the first match and the writer dies of
+  SIGPIPE. Write the output to a file, then search it.
+- **Build the whole remote script before sending any of it.** A quoting step that fails halfway left a
+  shortened command on the wire, and the shortened command passed. Write the job to a file, stop if any
+  part failed, then send the file.
+- **Compare what Docker made with what you asked for.** An extra `docker create` argument that is not
+  an option takes the image's place and shifts the command. After `create`, read the container's image
+  and entrypoint back and refuse a mismatch.
+- **A lost Docker client is not a verdict.** `docker start -a` can end while the container runs on. Trust
+  an exit code only when the container has exited and the client's own exit code agrees.
+- **Sweep by a clock you control.** A checkout keeps the file times of its commit, so a sweep by
+  modification time can delete a live job. Use the change time, and stamp refs with the box's clock.
+- **`git push` can send more than the refs named.** With `submodule.recurse` or `push.followTags` set it
+  also sends submodule commits or tags. Pass `--no-recurse-submodules --no-follow-tags`.
+- **`sshd -T` without `-C` skips `Match` blocks.** Ask for the settings of each user that matters.
+- **Put the existence test inside the lock.** `test -d X || flock L make X` still lets two callers both
+  decide to make X, and lets a third use X half made.
+- **Pass-through options need one shape.** Accept only `--name=value`: an option with no value swallows
+  the next one, and a short flag hides which is which. Refuse the names the launcher sets itself.
+- **Open the firewall for SSH before the default turns to deny.** A failure between the two commands
+  must leave the door open, not shut.
+- **Age is not proof that a directory is abandoned.** A clock that jumps makes a live checkout look a
+  day old. Have each job hold a lock for its whole life, and sweep only what no one holds.
+- **A lock is not proof either.** A container outlives the launcher that held its lock. Before deleting
+  a checkout, ask Docker whether its container is gone, and treat no answer as still running.
+- **Ask Git for untracked files by name.** `status.showUntrackedFiles=no` hides them from a plain
+  `git status`, so pass `--untracked-files=normal` when the check must see them.
