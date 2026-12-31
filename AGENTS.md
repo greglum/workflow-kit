@@ -8,3 +8,5 @@
   `zizmor --offline .github/workflows`, `scripts/test-install.sh`, `scripts/test-cloud-build.sh` and
   `scripts/test-box.sh`.
 - Add what each repository rollout teaches to `LESSONS.md`.
+- Workflows the kit installs use only free services: no Claude token, no billed Gemini key, no
+  subscription quota. `cloud-build/` and `box/` are separate and can cost money.
